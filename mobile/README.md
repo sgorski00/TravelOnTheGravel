@@ -1,56 +1,128 @@
-# Welcome to your Expo app 👋
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+# TravelOnTheGravel — aplikacja mobilna
 
-## Get started
+Aplikacja mobilna służąca do tworzenia i prowadzenia
+dziennika podróży. Umożliwia przeglądanie własnych wyjazdów,
+zarządzanie podróżami oraz prezentowanie odwiedzonych miejsc
+i statystyk.
 
-1. Install dependencies
+## Technologie
 
-   ```bash
-   npm install
-   ```
+**Aplikacja mobilna:**
+- React Native
+- Expo
+- Expo Router
+- TypeScript
 
-2. Start the app
+**Backend:**
+- Java / Spring Boot
+- REST API
+- PostgreSQL
+- Docker
 
-   ```bash
-   npx expo start
-   ```
+## Wymagania
 
-In the output, you'll find options to open the app in a
+Do uruchomienia projektu potrzebne są:
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- Node.js i npm
+- Docker Desktop
+- Android Studio z emulatorem Androida
+- Android SDK
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Uruchomienie projektu
 
-## Get a fresh project
+### 1. Uruchomienie backendu
 
-When you're ready, run:
+Przejdź do głównego katalogu repozytorium i uruchom:
 
-```bash
-npm run reset-project
+```powershell
+docker compose up -d
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Sprawdź, czy API działa:
 
-### Other setup steps
+```powershell
+curl.exe http://localhost:8080/actuator/health
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Poprawna odpowiedź powinna zawierać:
 
-## Learn more
+```json
+{
+  "status": "UP"
+}
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+### 2. Instalacja zależności aplikacji
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Przejdź do katalogu `mobile`:
 
-## Join the community
+```powershell
+cd mobile
+npm ci
+```
 
-Join our community of developers creating universal apps.
+### 3. Konfiguracja połączenia z API
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Jeżeli plik `.env.local` jeszcze nie istnieje, utwórz go
+na podstawie pliku przykładowego:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+W pliku `.env.local` ustaw:
+
+```env
+EXPO_PUBLIC_API_URL=http://127.0.0.1:8080
+```
+
+Ta konfiguracja jest przeznaczona do lokalnych testów
+na emulatorze Androida z użyciem przekierowania ADB.
+
+### 4. Uruchomienie emulatora
+
+Uruchom emulator Androida w Android Studio.
+
+W PowerShell ustaw ścieżkę do Android SDK:
+
+```powershell
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:Path = "$env:ANDROID_HOME\emulator;$env:ANDROID_HOME\platform-tools;$env:Path"
+```
+
+Sprawdź połączenie z emulatorem:
+
+```powershell
+adb devices
+```
+
+Następnie przekieruj port backendu:
+
+```powershell
+adb reverse tcp:8080 tcp:8080
+```
+
+Przekierowanie należy ponowić po ponownym uruchomieniu
+emulatora.
+
+### 5. Uruchomienie aplikacji mobilnej
+
+W katalogu `mobile` wykonaj:
+
+```powershell
+npx expo start --android
+```
+
+Aplikacja zostanie uruchomiona w emulatorze Androida.
+
+### 6. Sprawdzenie poprawności kodu
+
+Sprawdź typy TypeScript:
+
+```powershell
+npx tsc --noEmit
+```
+
+Jeżeli polecenie nie wyświetli błędów, kontrola typów
+zakończyła się pomyślnie.
