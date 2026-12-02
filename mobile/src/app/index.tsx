@@ -1,91 +1,191 @@
-import { useState } from 'react';
-import { getApiHealth } from '../lib/api';
+
+import { useCallback, useEffect, useState } from 'react';
+
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-type ConnectionStatus = 'idle' | 'loading' | 'success' | 'error';
+import TripCard from '@/features/trips/components/TripCard';
+import type { Trip } from '@/features/trips/mock-trips';
+import { fetchTripsMock } from '@/features/trips/trips-service';
+import { fetchTripsFromApi } from '@/features/trips/trips-api';
 
-export default function HomeScreen() {
-  const [status, setStatus] = useState<ConnectionStatus>('idle');
-  const [message, setMessage] = useState(
-    'Sprawdź połączenie z serwerem aplikacji.'
+export default function TripsScreen() {
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Tymczasowy mechanizm testowy.
+  // Docelowo token będzie pochodził z sesji użytkownika.
+  const [draftToken, setDraftToken] = useState('');
+  const [activeToken, setActiveToken] = useState<string | null>(
+    null
   );
 
-  const checkConnection = async () => {
-    setStatus('loading');
-    setMessage('Sprawdzanie połączenia...');
+  const loadTrips = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
 
     try {
-      const data = await getApiHealth();
+      const data = activeToken
+        ? await fetchTripsFromApi(activeToken)
+        : await fetchTripsMock();
 
-      if (data.status !== 'UP') {
-        throw new Error('Backend nie jest gotowy.');
-      }
+      setTrips(data);
+    } catch (err) {
+      setTrips([]);
 
-      setStatus('success');
-      setMessage('Połączono z API! Status: UP');
-    } catch (error) {
-      setStatus('error');
-      setMessage(
-        error instanceof Error
-          ? `Błąd połączenia: ${error.message}`
-          : 'Nie udało się połączyć z API.'
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Nie udało się pobrać podróży.'
       );
+    } finally {
+      setIsLoading(false);
     }
-  };
+  }, [activeToken]);
+
+  useEffect(() => {
+    void loadTrips();
+  }, [loadTrips]);
+
+  function connectToApi() {
+    const token = draftToken.trim();
+
+    if (!token) {
+      return;
+    }
+
+    setActiveToken(token);
+    setDraftToken('');
+  }
+
+  function returnToDemo() {
+    setActiveToken(null);
+    setDraftToken('');
+  }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.icon}>🌍</Text>
-
-        <Text style={styles.title}>TravelOnTheGravel</Text>
-
-        <Text style={styles.subtitle}>
-          Twój osobisty dziennik podróży
+    <SafeAreaView
+      style={styles.container}
+      edges={['top', 'left', 'right']}
+    >
+      <View style={styles.header}>
+        <Text style={styles.title}>
+          Moje podróże
         </Text>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Połączenie z serwerem</Text>
+        <Text style={styles.subtitle}>
+          Twoja historia podróżowania
+        </Text>
 
-          <Text
-            style={[
-              styles.message,
-              status === 'success' && styles.success,
-              status === 'error' && styles.error,
-            ]}
-          >
-            {message}
+        <Text style={styles.modeLabel}>
+          {activeToken
+            ? 'Źródło danych: API Spring Boot'
+            : 'Źródło danych: demonstracyjne'}
+        </Text>
+      </View>
+
+      {__DEV__ && (
+        <View style={styles.testPanel}>
+          <Text style={styles.testTitle}>
+            Test połączenia z API
+          </Text>
+
+          <TextInput
+            style={styles.tokenInput}
+            value={draftToken}
+            onChangeText={setDraftToken}
+            placeholder="Wklej testowy accessToken"
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+          />
+
+          <View style={styles.buttonRow}>
+            <Pressable
+              style={styles.primaryButton}
+              onPress={connectToApi}
+              disabled={!draftToken.trim()}
+            >
+              <Text style={styles.primaryButtonText}>
+                Pobierz z API
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={returnToDemo}
+            >
+              <Text style={styles.secondaryButtonText}>
+                Demo
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      {isLoading ? (
+        <View style={styles.center}>
+          <ActivityIndicator
+            size="large"
+            color="#2563EB"
+          />
+
+          <Text style={styles.message}>
+            Ładowanie podróży...
+          </Text>
+        </View>
+      ) : error ? (
+        <View style={styles.center}>
+          <Text style={styles.errorTitle}>
+            Wystąpił błąd
+          </Text>
+
+          <Text style={styles.message}>
+            {error}
           </Text>
 
           <Pressable
-            style={[
-              styles.button,
-              status === 'loading' && styles.buttonDisabled,
-            ]}
-            onPress={checkConnection}
-            disabled={status === 'loading'}
+            style={styles.retryButton}
+            onPress={() => void loadTrips()}
           >
-            {status === 'loading' ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.buttonText}>
-                Sprawdź połączenie z API
-              </Text>
-            )}
+            <Text style={styles.primaryButtonText}>
+              Spróbuj ponownie
+            </Text>
           </Pressable>
         </View>
+      ) : (
+        <FlatList
+          data={trips}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <TripCard trip={item} />
+          )}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyTitle}>
+                Nie masz jeszcze podróży
+              </Text>
 
-        <Text style={styles.footer}>
-          React Native + Expo
-        </Text>
-      </View>
+              <Text style={styles.message}>
+                Dodaj swoją pierwszą podróż, aby
+                rozpocząć tworzenie dziennika.
+              </Text>
+            </View>
+          }
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -95,71 +195,117 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  icon: {
-    fontSize: 56,
-    textAlign: 'center',
-    marginBottom: 16,
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 14,
   },
   title: {
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: '700',
     color: '#0F172A',
-    textAlign: 'center',
   },
   subtitle: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#64748B',
-    textAlign: 'center',
-    marginTop: 8,
-    marginBottom: 40,
+    marginTop: 6,
   },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+  modeLabel: {
+    fontSize: 12,
+    color: '#2563EB',
+    marginTop: 10,
   },
-  cardTitle: {
-    fontSize: 18,
+  testPanel: {
+    marginHorizontal: 20,
+    marginBottom: 16,
+    padding: 14,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 12,
+  },
+  testTitle: {
+    fontSize: 14,
     fontWeight: '600',
+    color: '#1E40AF',
+    marginBottom: 10,
+  },
+  tokenInput: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
     color: '#0F172A',
-    marginBottom: 12,
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    marginTop: 10,
+    gap: 10,
+  },
+  primaryButton: {
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 8,
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  secondaryButton: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  secondaryButtonText: {
+    color: '#1D4ED8',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  listContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 32,
+    flexGrow: 1,
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
   },
   message: {
+    fontSize: 15,
     color: '#64748B',
-    fontSize: 14,
-    marginBottom: 24,
+    textAlign: 'center',
+    marginTop: 12,
+    lineHeight: 22,
   },
-  success: {
-    color: '#15803D',
-  },
-  error: {
+  errorTitle: {
+    fontSize: 20,
+    fontWeight: '600',
     color: '#DC2626',
   },
-  button: {
+  retryButton: {
+    marginTop: 24,
     backgroundColor: '#2563EB',
     borderRadius: 12,
-    padding: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
     alignItems: 'center',
+    paddingVertical: 60,
   },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
+  emptyTitle: {
+    fontSize: 19,
     fontWeight: '600',
-  },
-  footer: {
-    textAlign: 'center',
-    color: '#94A3B8',
-    marginTop: 28,
-    fontSize: 12,
+    color: '#0F172A',
   },
 });
