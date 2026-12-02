@@ -1,9 +1,11 @@
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
-if (!API_URL) {
+if (!apiUrl) {
   throw new Error('Brak konfiguracji EXPO_PUBLIC_API_URL');
 }
+
+export const API_URL: string = apiUrl;
 
 export type HealthResponse = {
   status: string;
