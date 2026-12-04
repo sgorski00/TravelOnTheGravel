@@ -8,44 +8,39 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import CreateTripForm from '@/features/trips/components/CreateTripForm';
 import TripCard from '@/features/trips/components/TripCard';
 import TripDetails from '@/features/trips/components/TripDetails';
+
 import type { Trip } from '@/features/trips/mock-trips';
 import { fetchTripsMock } from '@/features/trips/trips-service';
-import { fetchTripsFromApi } from '@/features/trips/trips-api';
+import type { CreateTripPayload } from '@/features/trips/trips-api';
 
 export default function TripsScreen() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Wybrana podróż, której szczegóły wyświetlamy.
   const [selectedTrip, setSelectedTrip] = useState<Trip | null>(
     null
   );
 
-  // Tymczasowy mechanizm testowy.
-  // Docelowo token będzie pochodził z sesji użytkownika.
-  const [draftToken, setDraftToken] = useState('');
-  const [activeToken, setActiveToken] = useState<string | null>(
-    null
-  );
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
+  // Tymczasowo pobieramy wyłącznie dane demonstracyjne.
   const loadTrips = useCallback(async () => {
     setIsLoading(true);
     setError(null);
+    setNotice(null);
 
     try {
-      const data = activeToken
-        ? await fetchTripsFromApi(activeToken)
-        : await fetchTripsMock();
-
+      const data = await fetchTripsMock();
       setTrips(data);
     } catch (err) {
       setTrips([]);
@@ -58,26 +53,31 @@ export default function TripsScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeToken]);
+  }, []);
 
   useEffect(() => {
     void loadTrips();
   }, [loadTrips]);
 
-  function connectToApi() {
-    const token = draftToken.trim();
+  // Tworzenie podróży bez połączenia z API.
+  async function handleCreateTrip(payload: CreateTripPayload) {
+    const createdTrip: Trip = {
+      id: `demo-${Date.now()}`,
+      name: payload.name,
+      startDate: payload.startDate,
+      endDate: payload.endDate ?? undefined,
+      description: payload.description ?? undefined,
+    };
 
-    if (!token) {
-      return;
-    }
+    setTrips((currentTrips) =>
+      [...currentTrips, createdTrip].sort(
+        (a, b) => b.startDate.localeCompare(a.startDate)
+      )
+    );
 
-    setActiveToken(token);
-    setDraftToken('');
-  }
+    setIsCreateOpen(false);
 
-  function returnToDemo() {
-    setActiveToken(null);
-    setDraftToken('');
+    setNotice('Podróż została dodana do listy.');
   }
 
   function openTripDetails(trip: Trip) {
@@ -94,57 +94,37 @@ export default function TripsScreen() {
       edges={['top', 'left', 'right']}
     >
       <View style={styles.header}>
-        <Text style={styles.title}>
-          Moje podróże
-        </Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>
+            Moje podróże
+          </Text>
+
+          <Pressable
+            style={styles.addButton}
+            onPress={() => setIsCreateOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Dodaj nową podróż"
+          >
+            <Text style={styles.addButtonText}>
+              + Dodaj
+            </Text>
+          </Pressable>
+        </View>
 
         <Text style={styles.subtitle}>
           Twoja historia podróżowania
         </Text>
 
         <Text style={styles.modeLabel}>
-          {activeToken
-            ? 'Źródło danych: API Spring Boot'
-            : 'Źródło danych: demonstracyjne'}
+          Tryb demonstracyjny
         </Text>
       </View>
 
-      {__DEV__ && (
-        <View style={styles.testPanel}>
-          <Text style={styles.testTitle}>
-            Test połączenia z API
+      {notice && (
+        <View style={styles.noticeBox}>
+          <Text style={styles.noticeText}>
+            {notice}
           </Text>
-
-          <TextInput
-            style={styles.tokenInput}
-            value={draftToken}
-            onChangeText={setDraftToken}
-            placeholder="Wklej testowy accessToken"
-            autoCapitalize="none"
-            autoCorrect={false}
-            secureTextEntry
-          />
-
-          <View style={styles.buttonRow}>
-            <Pressable
-              style={styles.primaryButton}
-              onPress={connectToApi}
-              disabled={!draftToken.trim()}
-            >
-              <Text style={styles.primaryButtonText}>
-                Pobierz z API
-              </Text>
-            </Pressable>
-
-            <Pressable
-              style={styles.secondaryButton}
-              onPress={returnToDemo}
-            >
-              <Text style={styles.secondaryButtonText}>
-                Demo
-              </Text>
-            </Pressable>
-          </View>
         </View>
       )}
 
@@ -205,6 +185,7 @@ export default function TripsScreen() {
         />
       )}
 
+      {/* Ekran szczegółów podróży */}
       <Modal
         visible={selectedTrip !== null}
         animationType="slide"
@@ -217,6 +198,15 @@ export default function TripsScreen() {
           />
         ) : null}
       </Modal>
+
+      {/* Formularz dodawania podróży */}
+      {isCreateOpen && (
+        <CreateTripForm
+          isDemo={true}
+          onCancel={() => setIsCreateOpen(false)}
+          onCreate={handleCreateTrip}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -231,10 +221,28 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 14,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   title: {
     fontSize: 28,
     fontWeight: '700',
     color: '#0F172A',
+    flexShrink: 1,
+  },
+  addButton: {
+    backgroundColor: '#2563EB',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  addButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
   subtitle: {
     fontSize: 15,
@@ -243,58 +251,18 @@ const styles = StyleSheet.create({
   },
   modeLabel: {
     fontSize: 12,
-    color: '#2563EB',
+    color: '#64748B',
     marginTop: 10,
   },
-  testPanel: {
+  noticeBox: {
     marginHorizontal: 20,
-    marginBottom: 16,
-    padding: 14,
-    backgroundColor: '#EFF6FF',
-    borderRadius: 12,
+    marginBottom: 14,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#ECFDF5',
   },
-  testTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1E40AF',
-    marginBottom: 10,
-  },
-  tokenInput: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-    color: '#0F172A',
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    marginTop: 10,
-    gap: 10,
-  },
-  primaryButton: {
-    backgroundColor: '#2563EB',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: 8,
-  },
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  secondaryButtonText: {
-    color: '#1D4ED8',
+  noticeText: {
+    color: '#047857',
     fontSize: 13,
     fontWeight: '600',
   },
@@ -327,6 +295,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 14,
     paddingHorizontal: 24,
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   emptyContainer: {
     flex: 1,
