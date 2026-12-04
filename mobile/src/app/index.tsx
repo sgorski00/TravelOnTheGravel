@@ -113,7 +113,7 @@ export default function TripsScreen() {
     }
   }
 
-  // Dodawanie podróży wyłącznie w trybie demo.
+  // Dodawanie podróży w trybie demo.
   async function handleCreateTrip(payload: CreateTripPayload) {
     const createdTrip: Trip = {
       id: `demo-${Date.now()}`,
@@ -132,7 +132,7 @@ export default function TripsScreen() {
     setNotice('Podróż została dodana do listy.');
   }
 
-  // Edycja podróży bez połączenia z API.
+  // Edycja podróży w trybie demo.
   async function handleUpdateTrip(payload: CreateTripPayload) {
     if (activeModal?.type !== 'edit') {
       throw new Error('Nie wybrano podróży do edycji.');
@@ -166,11 +166,43 @@ export default function TripsScreen() {
 
     setNotice('Zmiany w podróży zostały zapisane.');
 
-    // Wracamy do szczegółów z aktualnymi danymi.
     setActiveModal({
       type: 'details',
       tripId,
     });
+  }
+
+  // Usuwanie podróży w trybie demonstracyjnym.
+  async function handleDeleteTrip(tripId: string) {
+    if (
+      activeModal?.type !== 'details' ||
+      activeModal.tripId !== tripId
+    ) {
+      throw new Error('Nie wybrano podróży do usunięcia.');
+    }
+
+    const existingTrip = trips.find(
+      (trip) => trip.id === tripId
+    );
+
+    if (!existingTrip) {
+      throw new Error('Nie znaleziono wybranej podróży.');
+    }
+
+    // Gdy podłączymy API, najpierw wywołamy tutaj
+    // DELETE /api/trips/{id}.
+    // Dopiero po sukcesie serwera usuniemy element z listy.
+
+    setTrips((currentTrips) =>
+      currentTrips.filter((trip) => trip.id !== tripId)
+    );
+
+    setNotice(
+      `Podróż „${existingTrip.name}” została usunięta z listy.`
+    );
+
+    // Zamykamy szczegóły i wracamy do listy.
+    setActiveModal(null);
   }
 
   return (
@@ -288,6 +320,7 @@ export default function TripsScreen() {
             trip={activeTrip}
             onBack={closeModal}
             onEdit={() => openEditForm(activeTrip.id)}
+            onDelete={handleDeleteTrip}
           />
         ) : null}
 

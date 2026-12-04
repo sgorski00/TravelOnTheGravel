@@ -1,5 +1,8 @@
 
+import { useState } from 'react';
+
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +18,7 @@ type TripDetailsProps = {
   trip: Trip;
   onBack: () => void;
   onEdit: () => void;
+  onDelete: (tripId: string) => Promise<void>;
 };
 
 function formatDate(date: string): string {
@@ -33,7 +37,50 @@ export default function TripDetails({
   trip,
   onBack,
   onEdit,
+  onDelete,
 }: TripDetailsProps) {
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(
+    null
+  );
+
+  function openDeleteConfirmation() {
+    setDeleteError(null);
+    setIsConfirmOpen(true);
+  }
+
+  function cancelDelete() {
+    if (isDeleting) {
+      return;
+    }
+
+    setIsConfirmOpen(false);
+    setDeleteError(null);
+  }
+
+  async function confirmDelete() {
+    if (isDeleting) {
+      return;
+    }
+
+    setIsDeleting(true);
+    setDeleteError(null);
+
+    try {
+      // Lista zostanie zmieniona dopiero po powodzeniu.
+      await onDelete(trip.id);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : 'Nie udało się usunąć podróży.'
+      );
+
+      setIsDeleting(false);
+    }
+  }
+
   return (
     <SafeAreaView
       style={styles.container}
@@ -144,7 +191,82 @@ export default function TripDetails({
             z odpowiednimi danymi.
           </Text>
         </View>
+
+        <Pressable
+          style={styles.deleteButton}
+          onPress={openDeleteConfirmation}
+          accessibilityRole="button"
+          accessibilityLabel="Usuń podróż"
+        >
+          <Text style={styles.deleteButtonText}>
+            Usuń podróż
+          </Text>
+        </Pressable>
+
+        <Text style={styles.deleteHint}>
+          Usunięcie wymaga potwierdzenia.
+        </Text>
       </ScrollView>
+
+      {isConfirmOpen && (
+        <View style={styles.confirmOverlay}>
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>
+              Usunąć podróż?
+            </Text>
+
+            <Text style={styles.confirmMessage}>
+              Czy na pewno chcesz usunąć podróż
+              {' „'}{trip.name}{'”?'}
+            </Text>
+
+            <Text style={styles.demoWarning}>
+              W trybie demonstracyjnym podróż zniknie
+              z bieżącej listy. Dane demonstracyjne
+              wrócą po ponownym uruchomieniu aplikacji.
+            </Text>
+
+            {deleteError && (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>
+                  {deleteError}
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.confirmButtons}>
+              <Pressable
+                style={styles.cancelButton}
+                onPress={cancelDelete}
+                disabled={isDeleting}
+                accessibilityRole="button"
+              >
+                <Text style={styles.cancelButtonText}>
+                  Anuluj
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={[
+                  styles.confirmDeleteButton,
+                  isDeleting && styles.disabledButton,
+                ]}
+                onPress={() => void confirmDelete()}
+                disabled={isDeleting}
+                accessibilityRole="button"
+              >
+                {isDeleting ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.confirmDeleteText}>
+                    Usuń
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -263,5 +385,102 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
     marginTop: 10,
+  },
+  deleteButton: {
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FEF2F2',
+    borderRadius: 12,
+    paddingVertical: 15,
+    alignItems: 'center',
+  },
+  deleteButtonText: {
+    color: '#B91C1C',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  deleteHint: {
+    color: '#64748B',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  confirmOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    zIndex: 10,
+    elevation: 10,
+  },
+  confirmCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 22,
+    width: '100%',
+    maxWidth: 420,
+  },
+  confirmTitle: {
+    fontSize: 21,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  confirmMessage: {
+    fontSize: 15,
+    color: '#334155',
+    marginTop: 12,
+    lineHeight: 22,
+  },
+  demoWarning: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 12,
+    lineHeight: 20,
+  },
+  confirmButtons: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 24,
+  },
+  cancelButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    alignItems: 'center',
+  },
+  cancelButtonText: {
+    color: '#334155',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  confirmDeleteButton: {
+    flex: 1,
+    backgroundColor: '#DC2626',
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmDeleteText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  disabledButton: {
+    opacity: 0.5,
+  },
+  errorBox: {
+    backgroundColor: '#FEF2F2',
+    padding: 12,
+    borderRadius: 10,
+    marginTop: 14,
+  },
+  errorText: {
+    color: '#B91C1C',
+    fontSize: 13,
+    lineHeight: 19,
   },
 });
