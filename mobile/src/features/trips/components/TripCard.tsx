@@ -1,25 +1,37 @@
 
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
 import type { Trip } from '../mock-trips';
 
 type TripCardProps = {
   trip: Trip;
+  onPress: () => void;
 };
 
 function formatDate(date: string): string {
-  const [year, month, day] = date.split('-');
+  const [year, month, day] = date.slice(0, 10).split('-');
 
   return `${day}.${month}.${year}`;
 }
 
-export default function TripCard({ trip }: TripCardProps) {
+export default function TripCard({
+  trip,
+  onPress,
+}: TripCardProps) {
   const dateText = trip.endDate
     ? `${formatDate(trip.startDate)} – ${formatDate(trip.endDate)}`
     : formatDate(trip.startDate);
 
   return (
-    <View style={styles.card}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Zobacz szczegóły podróży ${trip.name}`}
+      style={({ pressed }) => [
+        styles.card,
+        pressed && styles.cardPressed,
+      ]}
+    >
       <Text style={styles.tripName}>
         {trip.name}
       </Text>
@@ -33,7 +45,11 @@ export default function TripCard({ trip }: TripCardProps) {
           {trip.description}
         </Text>
       ) : null}
-    </View>
+
+      <Text style={styles.detailsLink}>
+        Zobacz szczegóły ›
+      </Text>
+    </Pressable>
   );
 }
 
@@ -45,6 +61,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 18,
     marginBottom: 14,
+  },
+  cardPressed: {
+    backgroundColor: '#EFF6FF',
   },
   tripName: {
     fontSize: 18,
@@ -61,5 +80,11 @@ const styles = StyleSheet.create({
     color: '#475569',
     marginTop: 12,
     lineHeight: 21,
+  },
+  detailsLink: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#2563EB',
+    marginTop: 16,
   },
 });
