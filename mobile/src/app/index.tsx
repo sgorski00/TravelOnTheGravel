@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -14,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import TripCard from '@/features/trips/components/TripCard';
+import TripDetails from '@/features/trips/components/TripDetails';
 import type { Trip } from '@/features/trips/mock-trips';
 import { fetchTripsMock } from '@/features/trips/trips-service';
 import { fetchTripsFromApi } from '@/features/trips/trips-api';
@@ -22,6 +24,11 @@ export default function TripsScreen() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Wybrana podróż, której szczegóły wyświetlamy.
+  const [selectedTrip, setSelectedTrip] = useState<Trip | null>(
+    null
+  );
 
   // Tymczasowy mechanizm testowy.
   // Docelowo token będzie pochodził z sesji użytkownika.
@@ -71,6 +78,14 @@ export default function TripsScreen() {
   function returnToDemo() {
     setActiveToken(null);
     setDraftToken('');
+  }
+
+  function openTripDetails(trip: Trip) {
+    setSelectedTrip(trip);
+  }
+
+  function closeTripDetails() {
+    setSelectedTrip(null);
   }
 
   return (
@@ -168,7 +183,10 @@ export default function TripsScreen() {
           data={trips}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
-            <TripCard trip={item} />
+            <TripCard
+              trip={item}
+              onPress={() => openTripDetails(item)}
+            />
           )}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
@@ -186,6 +204,19 @@ export default function TripsScreen() {
           }
         />
       )}
+
+      <Modal
+        visible={selectedTrip !== null}
+        animationType="slide"
+        onRequestClose={closeTripDetails}
+      >
+        {selectedTrip ? (
+          <TripDetails
+            trip={selectedTrip}
+            onBack={closeTripDetails}
+          />
+        ) : null}
+      </Modal>
     </SafeAreaView>
   );
 }
