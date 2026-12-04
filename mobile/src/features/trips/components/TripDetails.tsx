@@ -1,5 +1,12 @@
 
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Trip } from '../mock-trips';
@@ -7,6 +14,7 @@ import type { Trip } from '../mock-trips';
 type TripDetailsProps = {
   trip: Trip;
   onBack: () => void;
+  onEdit: () => void;
 };
 
 function formatDate(date: string): string {
@@ -17,12 +25,14 @@ function formatDate(date: string): string {
   }
 
   const [year, month, day] = parts;
+
   return `${day}.${month}.${year}`;
 }
 
 export default function TripDetails({
   trip,
   onBack,
+  onEdit,
 }: TripDetailsProps) {
   return (
     <SafeAreaView
@@ -36,12 +46,27 @@ export default function TripDetails({
           accessibilityLabel="Wróć do listy podróży"
           hitSlop={12}
         >
-          <Text style={styles.backButton}>← Podróże</Text>
+          <Text style={styles.backButton}>
+            ← Podróże
+          </Text>
         </Pressable>
 
-        <Text style={styles.headerTitle}>
-          Szczegóły podróży
-        </Text>
+        <View style={styles.headerRow}>
+          <Text style={styles.headerTitle}>
+            Szczegóły podróży
+          </Text>
+
+          <Pressable
+            style={styles.editButton}
+            onPress={onEdit}
+            accessibilityRole="button"
+            accessibilityLabel="Edytuj podróż"
+          >
+            <Text style={styles.editButtonText}>
+              Edytuj
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView
@@ -49,7 +74,9 @@ export default function TripDetails({
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.hero}>
-          <Text style={styles.caption}>TWOJA PODRÓŻ</Text>
+          <Text style={styles.caption}>
+            TWOJA PODRÓŻ
+          </Text>
 
           <Text style={styles.tripName}>
             {trip.name}
@@ -69,6 +96,7 @@ export default function TripDetails({
             <Text style={styles.infoLabel}>
               Data rozpoczęcia
             </Text>
+
             <Text style={styles.infoValue}>
               {formatDate(trip.startDate)}
             </Text>
@@ -80,6 +108,7 @@ export default function TripDetails({
             <Text style={styles.infoLabel}>
               Data zakończenia
             </Text>
+
             <Text style={styles.infoValue}>
               {trip.endDate
                 ? formatDate(trip.endDate)
@@ -110,9 +139,9 @@ export default function TripDetails({
           </Text>
 
           <Text style={styles.emptyDescription}>
-            Lista odwiedzonych miejsc i odcinków zostanie
-            wyświetlona po integracji z API szczegółów
-            podróży.
+            Lista odwiedzonych miejsc i odcinków
+            zostanie dodana po integracji
+            z odpowiednimi danymi.
           </Text>
         </View>
       </ScrollView>
@@ -136,12 +165,30 @@ const styles = StyleSheet.create({
     color: '#2563EB',
     fontSize: 15,
     fontWeight: '600',
-    marginBottom: 8,
+    marginBottom: 12,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '700',
     color: '#0F172A',
+    flexShrink: 1,
+  },
+  editButton: {
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  editButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
   },
   content: {
     padding: 20,

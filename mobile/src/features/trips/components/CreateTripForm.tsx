@@ -4,7 +4,6 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -16,15 +15,16 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import type { Trip } from '../mock-trips';
 import type { CreateTripPayload } from '../trips-api';
 
-type CreateTripFormProps = {
+type TripFormProps = {
   isDemo: boolean;
   onCancel: () => void;
-  onCreate: (payload: CreateTripPayload) => Promise<void>;
+  onSubmit: (payload: CreateTripPayload) => Promise<void>;
+  initialTrip?: Trip;
 };
 
-// Sprawdza format daty i poprawność dnia oraz miesiąca.
 function isValidDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
 
@@ -62,7 +62,6 @@ function isValidDate(value: string): boolean {
   return day >= 1 && day <= daysInMonth[month - 1];
 }
 
-// Zwraca dzisiejszą datę w lokalnej strefie urządzenia.
 function getTodayLocalDate(): string {
   const today = new Date();
 
@@ -76,12 +75,21 @@ function getTodayLocalDate(): string {
 export default function CreateTripForm({
   isDemo,
   onCancel,
-  onCreate,
-}: CreateTripFormProps) {
-  const [name, setName] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [description, setDescription] = useState('');
+  onSubmit,
+  initialTrip,
+}: TripFormProps) {
+  const isEditing = initialTrip !== undefined;
+
+  const [name, setName] = useState(initialTrip?.name ?? '');
+  const [startDate, setStartDate] = useState(
+    initialTrip?.startDate ?? ''
+  );
+  const [endDate, setEndDate] = useState(
+    initialTrip?.endDate ?? ''
+  );
+  const [description, setDescription] = useState(
+    initialTrip?.description ?? ''
+  );
 
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +112,6 @@ export default function CreateTripForm({
     const cleanEndDate = endDate.trim();
     const cleanDescription = description.trim();
 
-    // Walidacja nazwy podróży.
     if (!cleanName) {
       setError('Podaj nazwę podróży.');
       return;
@@ -115,7 +122,6 @@ export default function CreateTripForm({
       return;
     }
 
-    // Walidacja daty rozpoczęcia.
     if (!isValidDate(cleanStartDate)) {
       setError(
         'Podaj poprawną datę rozpoczęcia w formacie RRRR-MM-DD.'
@@ -123,7 +129,6 @@ export default function CreateTripForm({
       return;
     }
 
-    // Walidacja opcjonalnej daty zakończenia.
     if (cleanEndDate && !isValidDate(cleanEndDate)) {
       setError(
         'Podaj poprawną datę zakończenia w formacie RRRR-MM-DD.'
@@ -131,7 +136,6 @@ export default function CreateTripForm({
       return;
     }
 
-    // Data zakończenia nie może poprzedzać rozpoczęcia.
     if (cleanEndDate && cleanEndDate < cleanStartDate) {
       setError(
         'Data zakończenia nie może być wcześniejsza od rozpoczęcia.'
@@ -139,7 +143,6 @@ export default function CreateTripForm({
       return;
     }
 
-    // Blokowanie podróży z przyszłości.
     const today = getTodayLocalDate();
 
     if (cleanStartDate > today) {
@@ -156,7 +159,6 @@ export default function CreateTripForm({
       return;
     }
 
-    // Walidacja opisu podróży.
     if (cleanDescription.length > 2000) {
       setError('Opis nie może przekraczać 2000 znaków.');
       return;
@@ -172,7 +174,7 @@ export default function CreateTripForm({
     setIsSaving(true);
 
     try {
-      await onCreate(payload);
+      await onSubmit(payload);
     } catch (err) {
       setError(
         err instanceof Error
@@ -184,183 +186,186 @@ export default function CreateTripForm({
     }
   }
 
+  function updateName(value: string) {
+    setName(value);
+    setError(null);
+  }
+
+  function updateStartDate(value: string) {
+    setStartDate(value);
+    setError(null);
+  }
+
+  function updateEndDate(value: string) {
+    setEndDate(value);
+    setError(null);
+  }
+
+  function updateDescription(value: string) {
+    setDescription(value);
+    setError(null);
+  }
+
   return (
-    <Modal
-      visible
-      animationType="slide"
-      onRequestClose={cancel}
+    <SafeAreaView
+      style={styles.container}
+      edges={['top', 'bottom', 'left', 'right']}
     >
-      <SafeAreaView
-        style={styles.container}
-        edges={['top', 'bottom', 'left', 'right']}
+      <View style={styles.header}>
+        <Pressable
+          onPress={cancel}
+          disabled={isSaving}
+          accessibilityRole="button"
+        >
+          <Text style={styles.backButton}>
+            ← {isEditing ? 'Wróć do szczegółów' : 'Anuluj'}
+          </Text>
+        </Pressable>
+
+        <Text style={styles.title}>
+          {isEditing ? 'Edytuj podróż' : 'Nowa podróż'}
+        </Text>
+
+        <Text style={styles.subtitle}>
+          {isEditing
+            ? 'Zmień informacje o swojej podróży.'
+            : 'Uzupełnij informacje o swojej podróży.'}
+        </Text>
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.header}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {isDemo && (
+            <View style={styles.demoNotice}>
+              <Text style={styles.demoText}>
+                {isEditing
+                  ? 'Tryb demo: zmiany będą widoczne na liście i w szczegółach, ale nie zapiszą się w bazie danych.'
+                  : 'Tryb demo: nowa podróż zostanie dodana do listy, ale nie zapisze się w bazie danych.'}
+              </Text>
+            </View>
+          )}
+
+          <Text style={styles.label}>
+            Nazwa podróży *
+          </Text>
+
+          <TextInput
+            style={styles.input}
+            value={name}
+            onChangeText={updateName}
+            placeholder="Np. Wakacje w Chorwacji"
+            placeholderTextColor="#94A3B8"
+            maxLength={255}
+            editable={!isSaving}
+          />
+
+          <Text style={styles.hint}>
+            {name.length}/255 znaków
+          </Text>
+
+          <Text style={styles.label}>
+            Data rozpoczęcia *
+          </Text>
+
+          <TextInput
+            style={styles.input}
+            value={startDate}
+            onChangeText={updateStartDate}
+            placeholder="2026-07-10"
+            placeholderTextColor="#94A3B8"
+            maxLength={10}
+            autoCorrect={false}
+            editable={!isSaving}
+          />
+
+          <Text style={styles.hint}>
+            Format: RRRR-MM-DD
+          </Text>
+
+          <Text style={styles.label}>
+            Data zakończenia
+          </Text>
+
+          <TextInput
+            style={styles.input}
+            value={endDate}
+            onChangeText={updateEndDate}
+            placeholder="2026-07-20"
+            placeholderTextColor="#94A3B8"
+            maxLength={10}
+            autoCorrect={false}
+            editable={!isSaving}
+          />
+
+          <Text style={styles.hint}>
+            Opcjonalnie. Nie może być wcześniejsza
+            od rozpoczęcia ani późniejsza niż dzisiaj.
+          </Text>
+
+          <Text style={styles.label}>
+            Opis
+          </Text>
+
+          <TextInput
+            style={[
+              styles.input,
+              styles.descriptionInput,
+            ]}
+            value={description}
+            onChangeText={updateDescription}
+            placeholder="Opisz swoją podróż..."
+            placeholderTextColor="#94A3B8"
+            multiline
+            textAlignVertical="top"
+            maxLength={2000}
+            editable={!isSaving}
+          />
+
+          <Text style={styles.hint}>
+            {description.length}/2000 znaków
+          </Text>
+
+          {error && (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>
+                {error}
+              </Text>
+            </View>
+          )}
+
           <Pressable
-            onPress={cancel}
+            style={[
+              styles.saveButton,
+              isSaving && styles.disabledButton,
+            ]}
+            onPress={() => void submit()}
             disabled={isSaving}
             accessibilityRole="button"
           >
-            <Text style={styles.backButton}>
-              ← Anuluj
-            </Text>
+            {isSaving ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.saveButtonText}>
+                {isEditing
+                  ? 'Zapisz zmiany'
+                  : 'Dodaj do listy demo'}
+              </Text>
+            )}
           </Pressable>
 
-          <Text style={styles.title}>
-            Nowa podróż
+          <Text style={styles.requiredNote}>
+            * Pola wymagane
           </Text>
-
-          <Text style={styles.subtitle}>
-            Uzupełnij informacje o swojej podróży.
-          </Text>
-        </View>
-
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <ScrollView
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {isDemo && (
-              <View style={styles.demoNotice}>
-                <Text style={styles.demoText}>
-                  Tryb demonstracyjny: podróż będzie
-                  widoczna tylko do ponownego
-                  załadowania danych. Aby zapisać ją
-                  w bazie, połącz się z API.
-                </Text>
-              </View>
-            )}
-
-            <Text style={styles.label}>
-              Nazwa podróży *
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={(value) => {
-                setName(value);
-                setError(null);
-              }}
-              placeholder="Np. Wakacje w Chorwacji"
-              placeholderTextColor="#94A3B8"
-              maxLength={255}
-              editable={!isSaving}
-            />
-
-            <Text style={styles.hint}>
-              {name.length}/255 znaków
-            </Text>
-
-            <Text style={styles.label}>
-              Data rozpoczęcia *
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              value={startDate}
-              onChangeText={(value) => {
-                setStartDate(value);
-                setError(null);
-              }}
-              placeholder="2026-07-10"
-              placeholderTextColor="#94A3B8"
-              maxLength={10}
-              autoCorrect={false}
-              editable={!isSaving}
-            />
-
-            <Text style={styles.hint}>
-              Format: RRRR-MM-DD
-            </Text>
-
-            <Text style={styles.label}>
-              Data zakończenia
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              value={endDate}
-              onChangeText={(value) => {
-                setEndDate(value);
-                setError(null);
-              }}
-              placeholder="2026-07-20"
-              placeholderTextColor="#94A3B8"
-              maxLength={10}
-              autoCorrect={false}
-              editable={!isSaving}
-            />
-
-            <Text style={styles.hint}>
-              Opcjonalnie. Nie może być wcześniejsza
-              od daty rozpoczęcia ani późniejsza od dzisiaj.
-            </Text>
-
-            <Text style={styles.label}>
-              Opis
-            </Text>
-
-            <TextInput
-              style={[
-                styles.input,
-                styles.descriptionInput,
-              ]}
-              value={description}
-              onChangeText={(value) => {
-                setDescription(value);
-                setError(null);
-              }}
-              placeholder="Opisz swoją podróż..."
-              placeholderTextColor="#94A3B8"
-              multiline
-              textAlignVertical="top"
-              maxLength={2000}
-              editable={!isSaving}
-            />
-
-            <Text style={styles.hint}>
-              {description.length}/2000 znaków
-            </Text>
-
-            {error && (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>
-                  {error}
-                </Text>
-              </View>
-            )}
-
-            <Pressable
-              style={[
-                styles.saveButton,
-                isSaving && styles.disabledButton,
-              ]}
-              onPress={() => void submit()}
-              disabled={isSaving}
-              accessibilityRole="button"
-            >
-              {isSaving ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.saveButtonText}>
-                  {isDemo
-                    ? 'Dodaj do listy demo'
-                    : 'Zapisz podróż'}
-                </Text>
-              )}
-            </Pressable>
-
-            <Text style={styles.requiredNote}>
-              * Pola wymagane
-            </Text>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </Modal>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 

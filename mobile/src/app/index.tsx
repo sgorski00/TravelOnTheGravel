@@ -21,19 +21,35 @@ import type { Trip } from '@/features/trips/mock-trips';
 import { fetchTripsMock } from '@/features/trips/trips-service';
 import type { CreateTripPayload } from '@/features/trips/trips-api';
 
+type ActiveModal =
+  | { type: 'create' }
+  | { type: 'details'; tripId: string }
+  | { type: 'edit'; tripId: string }
+  | null;
+
+function sortTrips(trips: Trip[]): Trip[] {
+  return [...trips].sort((a, b) =>
+    b.startDate.localeCompare(a.startDate)
+  );
+}
+
 export default function TripsScreen() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const [selectedTrip, setSelectedTrip] = useState<Trip | null>(
-    null
-  );
-
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Tymczasowo pobieramy wyłącznie dane demonstracyjne.
+  const [activeModal, setActiveModal] =
+    useState<ActiveModal>(null);
+
+  const activeTrip =
+    activeModal?.type === 'details' ||
+    activeModal?.type === 'edit'
+      ? trips.find(
+          (trip) => trip.id === activeModal.tripId
+        ) ?? null
+      : null;
+
   const loadTrips = useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -41,7 +57,7 @@ export default function TripsScreen() {
 
     try {
       const data = await fetchTripsMock();
-      setTrips(data);
+      setTrips(sortTrips(data));
     } catch (err) {
       setTrips([]);
 
@@ -59,7 +75,45 @@ export default function TripsScreen() {
     void loadTrips();
   }, [loadTrips]);
 
-  // Tworzenie podróży bez połączenia z API.
+  function openCreateForm() {
+    setNotice(null);
+    setActiveModal({ type: 'create' });
+  }
+
+  function openTripDetails(trip: Trip) {
+    setActiveModal({
+      type: 'details',
+      tripId: trip.id,
+    });
+  }
+
+  function openEditForm(tripId: string) {
+    setActiveModal({
+      type: 'edit',
+      tripId,
+    });
+  }
+
+  function closeModal() {
+    setActiveModal(null);
+  }
+
+  function goBackFromEdit(tripId: string) {
+    setActiveModal({
+      type: 'details',
+      tripId,
+    });
+  }
+
+  function handleModalBack() {
+    if (activeModal?.type === 'edit') {
+      goBackFromEdit(activeModal.tripId);
+    } else {
+      closeModal();
+    }
+  }
+
+  // Dodawanie podróży wyłącznie w trybie demo.
   async function handleCreateTrip(payload: CreateTripPayload) {
     const createdTrip: Trip = {
       id: `demo-${Date.now()}`,
@@ -70,22 +124,53 @@ export default function TripsScreen() {
     };
 
     setTrips((currentTrips) =>
-      [...currentTrips, createdTrip].sort(
-        (a, b) => b.startDate.localeCompare(a.startDate)
-      )
+      sortTrips([...currentTrips, createdTrip])
     );
 
-    setIsCreateOpen(false);
+    closeModal();
 
     setNotice('Podróż została dodana do listy.');
   }
 
-  function openTripDetails(trip: Trip) {
-    setSelectedTrip(trip);
-  }
+  // Edycja podróży bez połączenia z API.
+  async function handleUpdateTrip(payload: CreateTripPayload) {
+    if (activeModal?.type !== 'edit') {
+      throw new Error('Nie wybrano podróży do edycji.');
+    }
 
-  function closeTripDetails() {
-    setSelectedTrip(null);
+    const tripId = activeModal.tripId;
+
+    const existingTrip = trips.find(
+      (trip) => trip.id === tripId
+    );
+
+    if (!existingTrip) {
+      throw new Error('Nie znaleziono wybranej podróży.');
+    }
+
+    const updatedTrip: Trip = {
+      ...existingTrip,
+      name: payload.name,
+      startDate: payload.startDate,
+      endDate: payload.endDate ?? undefined,
+      description: payload.description ?? undefined,
+    };
+
+    setTrips((currentTrips) =>
+      sortTrips(
+        currentTrips.map((trip) =>
+          trip.id === tripId ? updatedTrip : trip
+        )
+      )
+    );
+
+    setNotice('Zmiany w podróży zostały zapisane.');
+
+    // Wracamy do szczegółów z aktualnymi danymi.
+    setActiveModal({
+      type: 'details',
+      tripId,
+    });
   }
 
   return (
@@ -101,7 +186,7 @@ export default function TripsScreen() {
 
           <Pressable
             style={styles.addButton}
-            onPress={() => setIsCreateOpen(true)}
+            onPress={openCreateForm}
             accessibilityRole="button"
             accessibilityLabel="Dodaj nową podróż"
           >
@@ -185,28 +270,56 @@ export default function TripsScreen() {
         />
       )}
 
-      {/* Ekran szczegółów podróży */}
       <Modal
-        visible={selectedTrip !== null}
+        visible={activeModal !== null}
         animationType="slide"
-        onRequestClose={closeTripDetails}
+        onRequestClose={handleModalBack}
       >
-        {selectedTrip ? (
-          <TripDetails
-            trip={selectedTrip}
-            onBack={closeTripDetails}
+        {activeModal?.type === 'create' ? (
+          <CreateTripForm
+            isDemo={true}
+            onCancel={closeModal}
+            onSubmit={handleCreateTrip}
           />
         ) : null}
-      </Modal>
 
-      {/* Formularz dodawania podróży */}
-      {isCreateOpen && (
-        <CreateTripForm
-          isDemo={true}
-          onCancel={() => setIsCreateOpen(false)}
-          onCreate={handleCreateTrip}
-        />
-      )}
+        {activeModal?.type === 'details' && activeTrip ? (
+          <TripDetails
+            trip={activeTrip}
+            onBack={closeModal}
+            onEdit={() => openEditForm(activeTrip.id)}
+          />
+        ) : null}
+
+        {activeModal?.type === 'edit' && activeTrip ? (
+          <CreateTripForm
+            key={activeTrip.id}
+            isDemo={true}
+            initialTrip={activeTrip}
+            onCancel={() => goBackFromEdit(activeTrip.id)}
+            onSubmit={handleUpdateTrip}
+          />
+        ) : null}
+
+        {activeModal?.type !== 'create' &&
+          activeModal !== null &&
+          !activeTrip && (
+            <SafeAreaView style={styles.center}>
+              <Text style={styles.errorTitle}>
+                Nie znaleziono podróży
+              </Text>
+
+              <Pressable
+                style={styles.retryButton}
+                onPress={closeModal}
+              >
+                <Text style={styles.primaryButtonText}>
+                  Wróć do listy
+                </Text>
+              </Pressable>
+            </SafeAreaView>
+          )}
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -276,6 +389,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
+    backgroundColor: '#F8FAFC',
   },
   message: {
     fontSize: 15,
@@ -288,6 +402,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     color: '#DC2626',
+    textAlign: 'center',
   },
   retryButton: {
     marginTop: 24,
