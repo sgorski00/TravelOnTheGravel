@@ -13,10 +13,12 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import AddTripPointForm from '@/features/trips/components/AddTripPointForm';
 import CreateTripForm from '@/features/trips/components/CreateTripForm';
 import TripCard from '@/features/trips/components/TripCard';
 import TripDetails from '@/features/trips/components/TripDetails';
 
+import type { PlaceSuggestion } from '@/features/trips/places-service';
 import type { Trip } from '@/features/trips/mock-trips';
 import { fetchTripsMock } from '@/features/trips/trips-service';
 import type { CreateTripPayload } from '@/features/trips/trips-api';
@@ -25,6 +27,7 @@ type ActiveModal =
   | { type: 'create' }
   | { type: 'details'; tripId: string }
   | { type: 'edit'; tripId: string }
+  | { type: 'add-point'; tripId: string }
   | null;
 
 function sortTrips(trips: Trip[]): Trip[] {
@@ -35,6 +38,11 @@ function sortTrips(trips: Trip[]): Trip[] {
 
 export default function TripsScreen() {
   const [trips, setTrips] = useState<Trip[]>([]);
+
+  const [tripPointsById, setTripPointsById] = useState<
+    Record<string, PlaceSuggestion[]>
+  >({});
+
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -44,7 +52,8 @@ export default function TripsScreen() {
 
   const activeTrip =
     activeModal?.type === 'details' ||
-    activeModal?.type === 'edit'
+    activeModal?.type === 'edit' ||
+    activeModal?.type === 'add-point'
       ? trips.find(
           (trip) => trip.id === activeModal.tripId
         ) ?? null
@@ -57,7 +66,9 @@ export default function TripsScreen() {
 
     try {
       const data = await fetchTripsMock();
+
       setTrips(sortTrips(data));
+      setTripPointsById({});
     } catch (err) {
       setTrips([]);
 
@@ -94,11 +105,18 @@ export default function TripsScreen() {
     });
   }
 
+  function openAddPointForm(tripId: string) {
+    setActiveModal({
+      type: 'add-point',
+      tripId,
+    });
+  }
+
   function closeModal() {
     setActiveModal(null);
   }
 
-  function goBackFromEdit(tripId: string) {
+  function goBackToDetails(tripId: string) {
     setActiveModal({
       type: 'details',
       tripId,
@@ -106,8 +124,11 @@ export default function TripsScreen() {
   }
 
   function handleModalBack() {
-    if (activeModal?.type === 'edit') {
-      goBackFromEdit(activeModal.tripId);
+    if (
+      activeModal?.type === 'edit' ||
+      activeModal?.type === 'add-point'
+    ) {
+      goBackToDetails(activeModal.tripId);
     } else {
       closeModal();
     }
@@ -172,6 +193,36 @@ export default function TripsScreen() {
     });
   }
 
+  // Dodawanie punktów w trybie demonstracyjnym.
+  async function handleAddTripPoint(place: PlaceSuggestion) {
+    if (activeModal?.type !== 'add-point') {
+      throw new Error(
+        'Nie wybrano podróży do dodania punktu.'
+      );
+    }
+
+    const tripId = activeModal.tripId;
+
+    if (!trips.some((trip) => trip.id === tripId)) {
+      throw new Error('Nie znaleziono wybranej podróży.');
+    }
+
+    setTripPointsById((current) => ({
+      ...current,
+      [tripId]: [
+        ...(current[tripId] ?? []),
+        place,
+      ],
+    }));
+
+    setNotice(
+      `Dodano punkt: ${place.name}, ${place.country}.`
+    );
+
+    // Nie zamykamy formularza.
+    // Użytkownik może dodać następne miejsce.
+  }
+
   // Usuwanie podróży w trybie demonstracyjnym.
   async function handleDeleteTrip(tripId: string) {
     if (
@@ -189,19 +240,24 @@ export default function TripsScreen() {
       throw new Error('Nie znaleziono wybranej podróży.');
     }
 
-    // Gdy podłączymy API, najpierw wywołamy tutaj
+    // Po podłączeniu API najpierw wykonamy
     // DELETE /api/trips/{id}.
-    // Dopiero po sukcesie serwera usuniemy element z listy.
+    // Dopiero po sukcesie usuniemy podróż z listy.
 
     setTrips((currentTrips) =>
       currentTrips.filter((trip) => trip.id !== tripId)
     );
 
+    setTripPointsById((current) => {
+      const next = { ...current };
+      delete next[tripId];
+      return next;
+    });
+
     setNotice(
       `Podróż „${existingTrip.name}” została usunięta z listy.`
     );
 
-    // Zamykamy szczegóły i wracamy do listy.
     setActiveModal(null);
   }
 
@@ -321,6 +377,8 @@ export default function TripsScreen() {
             onBack={closeModal}
             onEdit={() => openEditForm(activeTrip.id)}
             onDelete={handleDeleteTrip}
+            points={tripPointsById[activeTrip.id] ?? []}
+            onAddPoint={() => openAddPointForm(activeTrip.id)}
           />
         ) : null}
 
@@ -329,13 +387,23 @@ export default function TripsScreen() {
             key={activeTrip.id}
             isDemo={true}
             initialTrip={activeTrip}
-            onCancel={() => goBackFromEdit(activeTrip.id)}
+            onCancel={() => goBackToDetails(activeTrip.id)}
             onSubmit={handleUpdateTrip}
           />
         ) : null}
 
-        {activeModal?.type !== 'create' &&
-          activeModal !== null &&
+        {activeModal?.type === 'add-point' && activeTrip ? (
+          <AddTripPointForm
+            key={activeTrip.id}
+            tripName={activeTrip.name}
+            points={tripPointsById[activeTrip.id] ?? []}
+            onCancel={() => goBackToDetails(activeTrip.id)}
+            onSave={handleAddTripPoint}
+          />
+        ) : null}
+
+        {activeModal !== null &&
+          activeModal.type !== 'create' &&
           !activeTrip && (
             <SafeAreaView style={styles.center}>
               <Text style={styles.errorTitle}>
