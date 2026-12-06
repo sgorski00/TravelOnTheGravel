@@ -11,6 +11,7 @@ export type ProfileData = Awaited<
 export type UpdateProfilePayload = {
   username?: string;
   email?: string;
+  isPublic?: boolean;
 };
 
 function getApiBaseUrl(): string {
@@ -65,7 +66,7 @@ export async function updateMyProfile(
 
     if (response.status === 400) {
       throw new Error(
-        'Serwer odrzucił dane. Sprawdź nazwę użytkownika i adres e-mail.'
+        'Serwer odrzucił przesłane dane profilu.'
       );
     }
 

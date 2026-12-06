@@ -16,6 +16,7 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -54,6 +55,8 @@ function getErrorMessage(error: unknown): string {
         return 'Nie masz uprawnień do tej operacji.';
       case 404:
         return 'Nie znaleziono profilu użytkownika.';
+      case 409:
+        return 'Wystąpił konflikt podczas zapisywania danych.';
       default:
         return `Błąd serwera (${error.status}).`;
     }
@@ -93,6 +96,9 @@ export default function ProfileScreen() {
   const [isSaving, setIsSaving] =
     useState(false);
 
+  const [isSavingVisibility, setIsSavingVisibility] =
+    useState(false);
+
   const [draftUsername, setDraftUsername] =
     useState('');
 
@@ -105,10 +111,14 @@ export default function ProfileScreen() {
   const [saveError, setSaveError] =
     useState<string | null>(null);
 
+  const [visibilityError, setVisibilityError] =
+    useState<string | null>(null);
+
   const [notice, setNotice] =
     useState<string | null>(null);
 
   const requestIdRef = useRef(0);
+  const visibilitySavingRef = useRef(false);
 
   const profile =
     accessToken &&
@@ -131,6 +141,7 @@ export default function ProfileScreen() {
     setIsProfileLoading(true);
     setError(null);
     setProfileEntry(null);
+    setVisibilityError(null);
 
     if (!accessToken) {
       setIsProfileLoading(false);
@@ -174,11 +185,29 @@ export default function ProfileScreen() {
     setIsEditing(false);
     setIsChangingPassword(false);
     setSaveError(null);
+    setVisibilityError(null);
     setNotice(null);
   }, [accessToken]);
 
+  function handleRefresh() {
+    if (
+      isSavingVisibility ||
+      isSaving ||
+      isSigningOut
+    ) {
+      return;
+    }
+
+    setNotice(null);
+    void loadProfile();
+  }
+
   function openEditForm() {
-    if (!profile || isProfileLoading) {
+    if (
+      !profile ||
+      isProfileLoading ||
+      isSavingVisibility
+    ) {
       return;
     }
 
@@ -199,7 +228,11 @@ export default function ProfileScreen() {
   }
 
   function openPasswordForm() {
-    if (!profile || isProfileLoading) {
+    if (
+      !profile ||
+      isProfileLoading ||
+      isSavingVisibility
+    ) {
       return;
     }
 
@@ -216,6 +249,8 @@ export default function ProfileScreen() {
     setIsEditing(false);
     setProfileEntry(null);
     setNotice(null);
+
+    requestIdRef.current += 1;
 
     try {
       await signOut();
@@ -303,20 +338,85 @@ export default function ProfileScreen() {
     }
   }
 
+  async function handleChangeVisibility(
+    nextValue: boolean
+  ) {
+    if (
+      !accessToken ||
+      !profile ||
+      visibilitySavingRef.current ||
+      isProfileLoading ||
+      isSigningOut ||
+      nextValue === profile.isPublic
+    ) {
+      return;
+    }
+
+    visibilitySavingRef.current = true;
+    setIsSavingVisibility(true);
+    setVisibilityError(null);
+    setNotice(null);
+
+    try {
+      const updatedProfile = await updateMyProfile(
+        accessToken,
+        {
+          isPublic: nextValue,
+        }
+      );
+
+      if (updatedProfile.isPublic !== nextValue) {
+        throw new Error(
+          'Serwer nie potwierdził zmiany widoczności profilu.'
+        );
+      }
+
+      requestIdRef.current += 1;
+
+      setProfileEntry({
+        token: accessToken,
+        data: updatedProfile,
+      });
+
+      setError(null);
+      setIsProfileLoading(false);
+
+      setNotice(
+        updatedProfile.isPublic
+          ? 'Profil został ustawiony jako publiczny.'
+          : 'Profil został ustawiony jako prywatny.'
+      );
+    } catch (err) {
+      setVisibilityError(
+        `Nie udało się zmienić widoczności profilu. ${getErrorMessage(err)}`
+      );
+    } finally {
+      visibilitySavingRef.current = false;
+      setIsSavingVisibility(false);
+    }
+  }
+
   async function handleLogout() {
-    if (isSigningOut) {
+    if (
+      isSigningOut ||
+      isSavingVisibility ||
+      isSaving
+    ) {
       return;
     }
 
     setIsSigningOut(true);
 
     try {
+      requestIdRef.current += 1;
+
       await signOut();
 
       setProfileEntry(null);
       setIsEditing(false);
       setIsChangingPassword(false);
       setError(null);
+      setVisibilityError(null);
       setNotice(null);
     } catch {
       Alert.alert(
@@ -372,9 +472,10 @@ export default function ProfileScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isProfileLoading}
-            onRefresh={() => void loadProfile()}
+            onRefresh={handleRefresh}
             colors={['#2563EB']}
             tintColor="#2563EB"
+            enabled={!isSavingVisibility}
           />
         }
       >
@@ -392,10 +493,14 @@ export default function ProfileScreen() {
           <Pressable
             style={[
               styles.refreshButton,
-              isProfileLoading && styles.disabledButton,
+              (isProfileLoading ||
+                isSavingVisibility) &&
+                styles.disabledButton,
             ]}
-            disabled={isProfileLoading}
-            onPress={() => void loadProfile()}
+            disabled={
+              isProfileLoading || isSavingVisibility
+            }
+            onPress={handleRefresh}
             accessibilityRole="button"
             accessibilityLabel="Odśwież profil"
           >
@@ -436,7 +541,7 @@ export default function ProfileScreen() {
 
             <Pressable
               style={styles.retryButton}
-              onPress={() => void loadProfile()}
+              onPress={handleRefresh}
               accessibilityRole="button"
             >
               <Text style={styles.retryButtonText}>
@@ -494,6 +599,7 @@ export default function ProfileScreen() {
               <Pressable
                 style={styles.editButton}
                 onPress={openEditForm}
+                disabled={isSavingVisibility}
                 accessibilityRole="button"
                 accessibilityLabel="Edytuj dane profilu"
               >
@@ -551,6 +657,72 @@ export default function ProfileScreen() {
             </Text>
 
             <Text style={styles.sectionTitle}>
+              Prywatność konta
+            </Text>
+
+            <View style={styles.privacyCard}>
+              <View style={styles.privacyRow}>
+                <View style={styles.privacyText}>
+                  <Text style={styles.privacyTitle}>
+                    Profil publiczny
+                  </Text>
+
+                  <Text style={styles.privacyDescription}>
+                    {profile.isPublic
+                      ? 'Twój profil jest widoczny dla innych użytkowników.'
+                      : 'Twój profil jest ustawiony jako prywatny.'}
+                  </Text>
+                </View>
+
+                <Switch
+                  value={profile.isPublic}
+                  onValueChange={(value) =>
+                    void handleChangeVisibility(value)
+                  }
+                  disabled={isSavingVisibility}
+                  trackColor={{
+                    false: '#CBD5E1',
+                    true: '#93C5FD',
+                  }}
+                  thumbColor={
+                    profile.isPublic
+                      ? '#2563EB'
+                      : '#F8FAFC'
+                  }
+                  ios_backgroundColor="#CBD5E1"
+                  accessibilityLabel="Profil publiczny"
+                />
+              </View>
+
+              {isSavingVisibility && (
+                <View style={styles.savingRow}>
+                  <ActivityIndicator
+                    size="small"
+                    color="#2563EB"
+                  />
+
+                  <Text style={styles.savingText}>
+                    Zapisywanie widoczności profilu...
+                  </Text>
+                </View>
+              )}
+
+              {visibilityError && (
+                <View style={styles.visibilityErrorBox}>
+                  <Text style={styles.errorText}>
+                    {visibilityError}
+                  </Text>
+                </View>
+              )}
+
+              <Text style={styles.privacyHint}>
+                Ustawienie jest zapisywane na serwerze.
+                Po ponownym otwarciu lub odświeżeniu
+                profilu zobaczysz aktualny stan.
+              </Text>
+            </View>
+
+            <Text style={styles.sectionTitle}>
               Bezpieczeństwo konta
             </Text>
 
@@ -569,6 +741,7 @@ export default function ProfileScreen() {
               <Pressable
                 style={styles.passwordButton}
                 onPress={openPasswordForm}
+                disabled={isSavingVisibility}
                 accessibilityRole="button"
                 accessibilityLabel="Zmień hasło do konta"
               >
@@ -590,7 +763,7 @@ export default function ProfileScreen() {
 
             <Pressable
               style={styles.retryButton}
-              onPress={() => void loadProfile()}
+              onPress={handleRefresh}
               accessibilityRole="button"
             >
               <Text style={styles.retryButtonText}>
@@ -603,9 +776,12 @@ export default function ProfileScreen() {
         <Pressable
           style={[
             styles.logoutButton,
-            isSigningOut && styles.disabledButton,
+            (isSigningOut || isSavingVisibility) &&
+              styles.disabledButton,
           ]}
-          disabled={isSigningOut}
+          disabled={
+            isSigningOut || isSavingVisibility
+          }
           onPress={() => void handleLogout()}
           accessibilityRole="button"
           accessibilityLabel="Wyloguj się"
@@ -923,6 +1099,57 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 19,
     marginBottom: 28,
+  },
+  privacyCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 26,
+  },
+  privacyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  privacyText: {
+    flex: 1,
+  },
+  privacyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  privacyDescription: {
+    fontSize: 13,
+    color: '#64748B',
+    lineHeight: 20,
+    marginTop: 7,
+  },
+  privacyHint: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 19,
+    marginTop: 15,
+  },
+  savingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 17,
+  },
+  savingText: {
+    flex: 1,
+    color: '#2563EB',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  visibilityErrorBox: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 16,
   },
   securityCard: {
     backgroundColor: '#FFFFFF',
