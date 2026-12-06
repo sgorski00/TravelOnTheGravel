@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -71,8 +71,6 @@ export default function AddTripPointForm({
         })
         .catch((error: unknown) => {
           if (!cancelled) {
-
-
             setSearchError(
               error instanceof Error
                 ? error.message
@@ -136,223 +134,230 @@ export default function AddTripPointForm({
       style={styles.container}
       edges={['top', 'bottom', 'left', 'right']}
     >
-      <ScrollView
+      <FlatList
+        data={points}
+        keyExtractor={(item) => String(item.id)}
+        style={styles.flex}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-      >
-        <Pressable
-          onPress={onCancel}
-          disabled={isSaving}
-          accessibilityRole="button"
-        >
-          <Text style={styles.backButton}>
-            ← Wróć do podróży
-          </Text>
-        </Pressable>
-
-        <Text style={styles.title}>
-          Dodaj punkty podróży
-        </Text>
-
-        <Text style={styles.subtitle}>
-          Wyszukuj i dodawaj kolejne miejsca do podróży:
-          {' '}{tripName}
-        </Text>
-
-        <Text style={styles.label}>
-          Wyszukaj miejsce
-        </Text>
-
-        <TextInput
-          style={styles.input}
-          value={query}
-          onChangeText={handleChangeQuery}
-          placeholder="Np. Rzym, Wrocław, Berlin..."
-          placeholderTextColor="#94A3B8"
-          autoCorrect={false}
-          autoCapitalize="none"
-          editable={!isSaving}
-          accessibilityLabel="Wyszukaj miejsce"
-        />
-
-        <Text style={styles.hint}>
-          Wpisz przynajmniej 2 znaki.
-        </Text>
-
-        {isSearching && (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color="#2563EB" />
-
-            <Text style={styles.loadingText}>
-              Wyszukiwanie miejsc...
-            </Text>
-          </View>
-        )}
-
-        {searchError && (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>
-              {searchError}
-            </Text>
-          </View>
-        )}
-
-        {!isSearching &&
-          !searchError &&
-          query.trim().length >= 2 &&
-          results.length === 0 && (
-            <View style={styles.messageBox}>
-              <Text style={styles.messageText}>
-                Nie znaleziono pasujących miejsc.
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        ListHeaderComponent={
+          <View>
+            <Pressable
+              onPress={onCancel}
+              disabled={isSaving}
+              accessibilityRole="button"
+            >
+              <Text style={styles.backButton}>
+                ← Wróć do podróży
               </Text>
-            </View>
-          )}
+            </Pressable>
 
-        {results.length > 0 && (
-          <View style={styles.resultsContainer}>
-            <Text style={styles.resultsTitle}>
-              Proponowane miejsca
+            <Text style={styles.title}>
+              Dodaj punkty podróży
             </Text>
 
-            {results.map((place) => {
-              const isSelected =
-                selectedPlace?.id === place.id;
+            <Text style={styles.subtitle}>
+              Wyszukuj i dodawaj kolejne miejsca do podróży:
+              {' '}{tripName}
+            </Text>
 
-              return (
-                <Pressable
-                  key={place.id}
-                  style={[
-                    styles.resultItem,
-                    isSelected && styles.resultSelected,
-                  ]}
-                  onPress={() => setSelectedPlace(place)}
-                  disabled={isSaving}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    `Wybierz ${place.name}, ${place.country}`
-                  }
-                >
-                  <View style={styles.resultInfo}>
-                    <Text style={styles.placeName}>
-                      {place.name}
-                    </Text>
+            <Text style={styles.label}>
+              Wyszukaj miejsce
+            </Text>
 
-                    <Text style={styles.countryName}>
-                      {place.country}
-                    </Text>
-                  </View>
+            <TextInput
+              style={styles.input}
+              value={query}
+              onChangeText={handleChangeQuery}
+              placeholder="Np. Rzym, Wrocław, Berlin..."
+              placeholderTextColor="#94A3B8"
+              autoCorrect={false}
+              autoCapitalize="none"
+              editable={!isSaving}
+              accessibilityLabel="Wyszukaj miejsce"
+            />
 
-                  <Text style={styles.resultIndicator}>
-                    {isSelected ? '✓' : '›'}
+            <Text style={styles.hint}>
+              Wpisz przynajmniej 2 znaki.
+            </Text>
+
+            {isSearching && (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator color="#2563EB" />
+
+                <Text style={styles.loadingText}>
+                  Wyszukiwanie miejsc...
+                </Text>
+              </View>
+            )}
+
+            {searchError && (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>
+                  {searchError}
+                </Text>
+              </View>
+            )}
+
+            {!isSearching &&
+              !searchError &&
+              query.trim().length >= 2 &&
+              results.length === 0 && (
+                <View style={styles.messageBox}>
+                  <Text style={styles.messageText}>
+                    Nie znaleziono pasujących miejsc.
                   </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
+                </View>
+              )}
 
-        {selectedPlace && (
-          <View style={styles.selectedCard}>
-            <Text style={styles.selectedLabel}>
-              Wybrane miejsce
-            </Text>
+            {results.length > 0 && (
+              <View style={styles.resultsContainer}>
+                <Text style={styles.resultsTitle}>
+                  Proponowane miejsca
+                </Text>
 
-            <Text style={styles.selectedName}>
-              {selectedPlace.name}
-            </Text>
+                {results.map((place) => {
+                  const isSelected =
+                    selectedPlace?.id === place.id;
 
-            <Text style={styles.selectedCountry}>
-              {selectedPlace.country}
-            </Text>
-          </View>
-        )}
+                  return (
+                    <Pressable
+                      key={String(place.id)}
+                      style={[
+                        styles.resultItem,
+                        isSelected && styles.resultSelected,
+                      ]}
+                      onPress={() => setSelectedPlace(place)}
+                      disabled={isSaving}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        `Wybierz ${place.name}, ${place.country}`
+                      }
+                    >
+                      <View style={styles.resultInfo}>
+                        <Text style={styles.placeName}>
+                          {place.name}
+                        </Text>
 
-        {saveError && (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>
-              {saveError}
-            </Text>
-          </View>
-        )}
+                        <Text style={styles.countryName}>
+                          {place.country}
+                        </Text>
+                      </View>
 
-        <Pressable
-          style={[
-            styles.saveButton,
-            (!selectedPlace || isSaving) &&
-              styles.disabledButton,
-          ]}
-          onPress={() => void handleSave()}
-          disabled={!selectedPlace || isSaving}
-          accessibilityRole="button"
-          accessibilityLabel="Dodaj wybrane miejsce"
-        >
-          {isSaving ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.saveButtonText}>
-              + Dodaj wybrane miejsce
-            </Text>
-          )}
-        </Pressable>
+                      <Text style={styles.resultIndicator}>
+                        {isSelected ? '✓' : '›'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
 
-        {lastAdded && (
-          <View
-            style={styles.successBox}
-            accessibilityLiveRegion="polite"
-          >
-            <Text style={styles.successText}>
-              Dodano: {lastAdded}
-            </Text>
+            {selectedPlace && (
+              <View style={styles.selectedCard}>
+                <Text style={styles.selectedLabel}>
+                  Wybrane miejsce
+                </Text>
 
-            <Text style={styles.successHint}>
-              Możesz teraz wyszukać kolejne miejsce.
-            </Text>
-          </View>
-        )}
+                <Text style={styles.selectedName}>
+                  {selectedPlace.name}
+                </Text>
 
-        <View style={styles.addedSection}>
-          <Text style={styles.addedTitle}>
-            Dodane punkty ({points.length})
-          </Text>
+                <Text style={styles.selectedCountry}>
+                  {selectedPlace.country}
+                </Text>
+              </View>
+            )}
 
-          {points.length === 0 ? (
-            <View style={styles.messageBox}>
-              <Text style={styles.messageText}>
-                Nie dodano jeszcze żadnego miejsca.
+            {saveError && (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>
+                  {saveError}
+                </Text>
+              </View>
+            )}
+
+            <Pressable
+              style={[
+                styles.saveButton,
+                (!selectedPlace || isSaving) &&
+                  styles.disabledButton,
+              ]}
+              onPress={() => void handleSave()}
+              disabled={!selectedPlace || isSaving}
+              accessibilityRole="button"
+              accessibilityLabel="Dodaj wybrane miejsce"
+            >
+              {isSaving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.saveButtonText}>
+                  + Dodaj wybrane miejsce
+                </Text>
+              )}
+            </Pressable>
+
+            {lastAdded && (
+              <View
+                style={styles.successBox}
+                accessibilityLiveRegion="polite"
+              >
+                <Text style={styles.successText}>
+                  Dodano: {lastAdded}
+                </Text>
+
+                <Text style={styles.successHint}>
+                  Możesz teraz wyszukać kolejne miejsce.
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.addedSection}>
+              <Text style={styles.addedTitle}>
+                Dodane punkty ({points.length})
               </Text>
             </View>
-          ) : (
-            <View style={styles.addedList}>
-              {points.map((point, index) => (
-                <View
-                  key={`${point.id}-${index}`}
-                  style={[
-                    styles.addedItem,
-                    index > 0 && styles.addedItemBorder,
-                  ]}
-                >
-                  <View style={styles.pointNumber}>
-                    <Text style={styles.pointNumberText}>
-                      {index + 1}
-                    </Text>
-                  </View>
-
-                  <View style={styles.addedInfo}>
-                    <Text style={styles.addedPlaceName}>
-                      {point.name}
-                    </Text>
-
-                    <Text style={styles.addedCountry}>
-                      {point.country}
-                    </Text>
-                  </View>
-                </View>
-              ))}
+          </View>
+        }
+        ListEmptyComponent={
+          <View style={styles.messageBox}>
+            <Text style={styles.messageText}>
+              Nie dodano jeszcze żadnego miejsca.
+            </Text>
+          </View>
+        }
+        renderItem={({ item, index }) => (
+          <View
+            style={[
+              styles.addedItem,
+              index > 0 && styles.addedItemBorder,
+            ]}
+          >
+            <View style={styles.pointNumber}>
+              <Text style={styles.pointNumberText}>
+                {index + 1}
+              </Text>
             </View>
-          )}
-        </View>
 
+            <View style={styles.addedInfo}>
+              <Text style={styles.addedPlaceName}>
+                {item.name}
+              </Text>
+
+              <Text style={styles.addedCountry}>
+                {item.country}
+              </Text>
+            </View>
+          </View>
+        )}
+      />
+
+      <View style={styles.footer}>
         <Pressable
           style={[
             styles.finishButton,
@@ -367,21 +372,22 @@ export default function AddTripPointForm({
             Zakończ dodawanie
           </Text>
         </Pressable>
-
-
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
   content: {
     padding: 20,
-    paddingBottom: 48,
+    paddingBottom: 36,
   },
   backButton: {
     color: '#2563EB',
@@ -532,27 +538,23 @@ const styles = StyleSheet.create({
   },
   addedSection: {
     marginTop: 28,
-    marginBottom: 22,
+    marginBottom: 14,
   },
   addedTitle: {
     fontSize: 17,
     fontWeight: '700',
     color: '#0F172A',
-    marginBottom: 14,
-  },
-  addedList: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
   },
   addedItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    backgroundColor: '#FFFFFF',
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: '#E2E8F0',
   },
   addedItemBorder: {
     borderTopWidth: 1,
@@ -584,6 +586,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 4,
   },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+  },
   finishButton: {
     backgroundColor: '#E2E8F0',
     borderRadius: 12,
@@ -595,13 +605,6 @@ const styles = StyleSheet.create({
     color: '#334155',
     fontSize: 15,
     fontWeight: '700',
-  },
-  demoInfo: {
-    color: '#64748B',
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 18,
-    lineHeight: 19,
   },
   messageBox: {
     padding: 16,

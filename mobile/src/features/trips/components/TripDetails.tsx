@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   View,
@@ -17,6 +17,24 @@ import type { PlaceSuggestion } from '../places-service';
 import type { TripSegment } from '../points-api';
 
 type MoveDirection = 'up' | 'down';
+
+type DetailItem =
+  | {
+      kind: 'point';
+      point: PlaceSuggestion;
+      index: number;
+    }
+  | {
+      kind: 'segment';
+      segment: TripSegment;
+      index: number;
+    };
+
+type DetailSection = {
+  kind: 'points' | 'segments';
+  title: string;
+  data: DetailItem[];
+};
 
 type TripDetailsProps = {
   trip: Trip;
@@ -83,9 +101,9 @@ export default function TripDetails({
 }: TripDetailsProps) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(
-    null
-  );
+
+  const [deleteError, setDeleteError] =
+    useState<string | null>(null);
 
   const [pointPendingDelete, setPointPendingDelete] =
     useState<PlaceSuggestion | null>(null);
@@ -105,15 +123,38 @@ export default function TripDetails({
 
   const orderedSegments = [...segments].sort((a, b) => {
     const aIndex = points.findIndex(
-      (point) => String(point.id) === String(a.fromPointId)
+      (point) =>
+        String(point.id) === String(a.fromPointId)
     );
 
     const bIndex = points.findIndex(
-      (point) => String(point.id) === String(b.fromPointId)
+      (point) =>
+        String(point.id) === String(b.fromPointId)
     );
 
     return aIndex - bIndex;
   });
+
+  const sections: DetailSection[] = [
+    {
+      kind: 'points',
+      title: `Punkty podróży (${points.length})`,
+      data: points.map((point, index) => ({
+        kind: 'point',
+        point,
+        index,
+      })),
+    },
+    {
+      kind: 'segments',
+      title: `Odcinki podróży (${orderedSegments.length})`,
+      data: orderedSegments.map((segment, index) => ({
+        kind: 'segment',
+        segment,
+        index,
+      })),
+    },
+  ];
 
   function openDeleteConfirmation() {
     if (!canManage || isReordering) {
@@ -201,6 +242,167 @@ export default function TripDetails({
     }
   }
 
+  function renderPoint(
+    point: PlaceSuggestion,
+    index: number
+  ) {
+    return (
+      <View
+        style={[
+          styles.pointRow,
+          index > 0 && styles.rowBorder,
+        ]}
+      >
+        <View style={styles.pointNumber}>
+          <Text style={styles.pointNumberText}>
+            {index + 1}
+          </Text>
+        </View>
+
+        <View style={styles.pointContent}>
+          <Text style={styles.pointName}>
+            {point.name}
+          </Text>
+
+          <Text style={styles.pointCountry}>
+            {point.country}
+          </Text>
+
+          {canManage &&
+            onMovePoint &&
+            points.length > 1 && (
+              <View style={styles.moveRow}>
+                <Pressable
+                  style={[
+                    styles.moveButton,
+                    (index === 0 || isReordering) &&
+                      styles.disabledButton,
+                  ]}
+                  onPress={() =>
+                    void onMovePoint(
+                      String(point.id),
+                      'up'
+                    )
+                  }
+                  disabled={
+                    index === 0 || isReordering
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    `Przesuń ${point.name} w górę`
+                  }
+                >
+                  <Text style={styles.moveButtonText}>
+                    ↑ W górę
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={[
+                    styles.moveButton,
+                    (index === points.length - 1 ||
+                      isReordering) &&
+                      styles.disabledButton,
+                  ]}
+                  onPress={() =>
+                    void onMovePoint(
+                      String(point.id),
+                      'down'
+                    )
+                  }
+                  disabled={
+                    index === points.length - 1 ||
+                    isReordering
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    `Przesuń ${point.name} w dół`
+                  }
+                >
+                  <Text style={styles.moveButtonText}>
+                    ↓ W dół
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
+          {canManage &&
+            onEditPoint &&
+            onDeletePoint && (
+              <View style={styles.pointActions}>
+                <Pressable
+                  style={styles.pointEditButton}
+                  onPress={() => onEditPoint(point)}
+                  disabled={isReordering}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    `Edytuj punkt ${point.name}`
+                  }
+                >
+                  <Text style={styles.pointEditText}>
+                    Edytuj
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={styles.pointDeleteButton}
+                  onPress={() =>
+                    openPointDeleteConfirmation(point)
+                  }
+                  disabled={isReordering}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    `Usuń punkt ${point.name}`
+                  }
+                >
+                  <Text style={styles.pointDeleteText}>
+                    Usuń
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+        </View>
+      </View>
+    );
+  }
+
+  function renderSegment(
+    segment: TripSegment,
+    index: number
+  ) {
+    return (
+      <View
+        style={[
+          styles.segmentRow,
+          index > 0 && styles.rowBorder,
+        ]}
+      >
+        <Text style={styles.segmentTitle}>
+          {pointNames.get(
+            String(segment.fromPointId)
+          ) ?? 'Nieznany punkt'}
+          {' → '}
+          {pointNames.get(
+            String(segment.toPointId)
+          ) ?? 'Nieznany punkt'}
+        </Text>
+
+        <Text style={styles.segmentDetails}>
+          {getTransportLabel(segment.transportType)}
+          {' • '}
+          {(segment.distanceMeters / 1000).toFixed(1)}
+          {' km'}
+        </Text>
+
+        {segment.isFallback && (
+          <Text style={styles.fallbackText}>
+            Trasa przybliżona
+          </Text>
+        )}
+      </View>
+    );
+  }
+
   return (
     <SafeAreaView
       style={styles.container}
@@ -240,312 +442,183 @@ export default function TripDetails({
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.hero}>
-          <Text style={styles.caption}>
-            TWOJA PODRÓŻ
+      <SectionList
+        sections={sections}
+        keyExtractor={(item) =>
+          item.kind === 'point'
+            ? `point-${String(item.point.id)}`
+            : `segment-${String(item.segment.id)}`
+        }
+        renderItem={({ item }) =>
+          item.kind === 'point'
+            ? renderPoint(item.point, item.index)
+            : renderSegment(item.segment, item.index)
+        }
+        renderSectionHeader={({ section }) => (
+          <Text style={styles.sectionTitle}>
+            {section.title}
           </Text>
+        )}
+        renderSectionFooter={({ section }) =>
+          section.kind === 'points' ? (
+            <View style={styles.sectionFooter}>
+              {points.length === 0 && (
+                <View style={styles.emptyCard}>
+                  <Text style={styles.emptyTitle}>
+                    Brak punktów podróży
+                  </Text>
 
-          <Text style={styles.tripName}>
-            {trip.name}
-          </Text>
+                  <Text style={styles.emptyDescription}>
+                    Dodaj pierwsze odwiedzone miejsce, aby
+                    rozpocząć tworzenie trasy podróży.
+                  </Text>
+                </View>
+              )}
 
-          <Text style={styles.tripId}>
-            Identyfikator: {trip.id}
-          </Text>
-        </View>
+              {isReordering && (
+                <View style={styles.savingRow}>
+                  <ActivityIndicator color="#2563EB" />
 
-        <Text style={styles.sectionTitle}>
-          Informacje podstawowe
-        </Text>
+                  <Text style={styles.savingText}>
+                    Zapisywanie kolejności punktów...
+                  </Text>
+                </View>
+              )}
 
-        <View style={styles.card}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>
-              Data rozpoczęcia
-            </Text>
+              {reorderError && (
+                <View style={styles.errorBox}>
+                  <Text style={styles.errorText}>
+                    {reorderError}
+                  </Text>
+                </View>
+              )}
 
-            <Text style={styles.infoValue}>
-              {formatDate(trip.startDate)}
-            </Text>
-          </View>
+              {canManage && (
+                <Pressable
+                  style={[
+                    styles.addPointButton,
+                    isReordering &&
+                      styles.disabledButton,
+                  ]}
+                  onPress={onAddPoint}
+                  disabled={isReordering}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dodaj punkt podróży"
+                >
+                  <Text style={styles.addPointButtonText}>
+                    + Dodaj punkt podróży
+                  </Text>
+                </Pressable>
+              )}
 
-          <View style={styles.divider} />
-
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>
-              Data zakończenia
-            </Text>
-
-            <Text style={styles.infoValue}>
-              {trip.endDate
-                ? formatDate(trip.endDate)
-                : 'Nie podano'}
-            </Text>
-          </View>
-        </View>
-
-        <Text style={styles.sectionTitle}>
-          Opis podróży
-        </Text>
-
-        <View style={styles.card}>
-          <Text style={styles.description}>
-            {trip.description?.trim()
-              ? trip.description
-              : 'Brak opisu dla tej podróży.'}
-          </Text>
-        </View>
-
-        <Text style={styles.sectionTitle}>
-          Punkty podróży ({points.length})
-        </Text>
-
-        <View style={styles.card}>
-          {points.length === 0 ? (
-            <>
-              <Text style={styles.emptyTitle}>
-                Brak punktów podróży
+              <Text style={styles.pointsHint}>
+                Punkty i ich kolejność są zapisywane
+                w bazie danych.
               </Text>
-
+            </View>
+          ) : orderedSegments.length === 0 ? (
+            <View style={styles.emptyCard}>
               <Text style={styles.emptyDescription}>
-                Dodaj pierwsze odwiedzone miejsce, aby
-                rozpocząć tworzenie trasy podróży.
+                Brak dostępnych odcinków podróży.
               </Text>
-            </>
+            </View>
           ) : (
-            points.map((point, index) => (
-              <View
-                key={`${point.id}-${index}`}
-                style={[
-                  styles.pointRow,
-                  index > 0 && styles.pointRowBorder,
-                ]}
-              >
-                <View style={styles.pointNumber}>
-                  <Text style={styles.pointNumberText}>
-                    {index + 1}
-                  </Text>
-                </View>
+            <View style={styles.sectionFooter} />
+          )
+        }
+        ListHeaderComponent={
+          <View>
+            <View style={styles.hero}>
+              <Text style={styles.caption}>
+                TWOJA PODRÓŻ
+              </Text>
 
-                <View style={styles.pointContent}>
-                  <Text style={styles.pointName}>
-                    {point.name}
-                  </Text>
+              <Text style={styles.tripName}>
+                {trip.name}
+              </Text>
 
-                  <Text style={styles.pointCountry}>
-                    {point.country}
-                  </Text>
+              <Text style={styles.tripId}>
+                Identyfikator: {trip.id}
+              </Text>
+            </View>
 
-                  {canManage &&
-                    onMovePoint &&
-                    points.length > 1 && (
-                      <View style={styles.moveRow}>
-                        <Pressable
-                          style={[
-                            styles.moveButton,
-                            (index === 0 || isReordering) &&
-                              styles.disabledButton,
-                          ]}
-                          onPress={() =>
-                            void onMovePoint(
-                              String(point.id),
-                              'up'
-                            )
-                          }
-                          disabled={
-                            index === 0 || isReordering
-                          }
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            `Przesuń ${point.name} w górę`
-                          }
-                        >
-                          <Text style={styles.moveButtonText}>
-                            ↑ W górę
-                          </Text>
-                        </Pressable>
-
-                        <Pressable
-                          style={[
-                            styles.moveButton,
-                            (index === points.length - 1 ||
-                              isReordering) &&
-                              styles.disabledButton,
-                          ]}
-                          onPress={() =>
-                            void onMovePoint(
-                              String(point.id),
-                              'down'
-                            )
-                          }
-                          disabled={
-                            index === points.length - 1 ||
-                            isReordering
-                          }
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            `Przesuń ${point.name} w dół`
-                          }
-                        >
-                          <Text style={styles.moveButtonText}>
-                            ↓ W dół
-                          </Text>
-                        </Pressable>
-                      </View>
-                    )}
-
-                  {canManage &&
-                    onEditPoint &&
-                    onDeletePoint && (
-                      <View style={styles.pointActions}>
-                        <Pressable
-                          style={styles.pointEditButton}
-                          onPress={() => onEditPoint(point)}
-                          disabled={isReordering}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            `Edytuj punkt ${point.name}`
-                          }
-                        >
-                          <Text style={styles.pointEditText}>
-                            Edytuj
-                          </Text>
-                        </Pressable>
-
-                        <Pressable
-                          style={styles.pointDeleteButton}
-                          onPress={() =>
-                            openPointDeleteConfirmation(point)
-                          }
-                          disabled={isReordering}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            `Usuń punkt ${point.name}`
-                          }
-                        >
-                          <Text style={styles.pointDeleteText}>
-                            Usuń
-                          </Text>
-                        </Pressable>
-                      </View>
-                    )}
-                </View>
-              </View>
-            ))
-          )}
-        </View>
-
-        {isReordering && (
-          <View style={styles.savingRow}>
-            <ActivityIndicator color="#2563EB" />
-
-            <Text style={styles.savingText}>
-              Zapisywanie kolejności punktów...
+            <Text style={styles.sectionTitle}>
+              Informacje podstawowe
             </Text>
-          </View>
-        )}
 
-        {reorderError && (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>
-              {reorderError}
-            </Text>
-          </View>
-        )}
-
-        {canManage && (
-          <Pressable
-            style={[
-              styles.addPointButton,
-              isReordering && styles.disabledButton,
-            ]}
-            onPress={onAddPoint}
-            disabled={isReordering}
-            accessibilityRole="button"
-            accessibilityLabel="Dodaj punkt podróży"
-          >
-            <Text style={styles.addPointButtonText}>
-              + Dodaj punkt podróży
-            </Text>
-          </Pressable>
-        )}
-
-        <Text style={styles.pointsHint}>
-          Punkty i ich kolejność są zapisywane w bazie danych.
-        </Text>
-
-        <Text style={styles.sectionTitle}>
-          Odcinki podróży ({orderedSegments.length})
-        </Text>
-
-        <View style={styles.card}>
-          {orderedSegments.length === 0 ? (
-            <Text style={styles.emptyDescription}>
-              Brak dostępnych odcinków podróży.
-            </Text>
-          ) : (
-            orderedSegments.map((segment, index) => (
-              <View
-                key={segment.id}
-                style={[
-                  styles.segmentRow,
-                  index > 0 && styles.pointRowBorder,
-                ]}
-              >
-                <Text style={styles.segmentTitle}>
-                  {pointNames.get(
-                    String(segment.fromPointId)
-                  ) ?? 'Nieznany punkt'}
-                  {' → '}
-                  {pointNames.get(
-                    String(segment.toPointId)
-                  ) ?? 'Nieznany punkt'}
+            <View style={styles.infoCard}>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>
+                  Data rozpoczęcia
                 </Text>
 
-                <Text style={styles.segmentDetails}>
-                  {getTransportLabel(segment.transportType)}
-                  {' • '}
-                  {(segment.distanceMeters / 1000).toFixed(1)}
-                  {' km'}
+                <Text style={styles.infoValue}>
+                  {formatDate(trip.startDate)}
+                </Text>
+              </View>
+
+              <View style={styles.divider} />
+
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>
+                  Data zakończenia
                 </Text>
 
-                {segment.isFallback && (
-                  <Text style={styles.fallbackText}>
-                    Trasa przybliżona
-                  </Text>
-                )}
+                <Text style={styles.infoValue}>
+                  {trip.endDate
+                    ? formatDate(trip.endDate)
+                    : 'Nie podano'}
+                </Text>
               </View>
-            ))
-          )}
-        </View>
+            </View>
 
-        {canManage && (
-          <>
-            <Pressable
-              style={[
-                styles.deleteButton,
-                isReordering && styles.disabledButton,
-              ]}
-              onPress={openDeleteConfirmation}
-              disabled={isReordering}
-              accessibilityRole="button"
-              accessibilityLabel="Usuń podróż"
-            >
-              <Text style={styles.deleteButtonText}>
-                Usuń podróż
-              </Text>
-            </Pressable>
-
-            <Text style={styles.deleteHint}>
-              Usunięcie wymaga potwierdzenia.
+            <Text style={styles.sectionTitle}>
+              Opis podróży
             </Text>
-          </>
-        )}
-      </ScrollView>
+
+            <View style={styles.infoCard}>
+              <Text style={styles.description}>
+                {trip.description?.trim()
+                  ? trip.description
+                  : 'Brak opisu dla tej podróży.'}
+              </Text>
+            </View>
+          </View>
+        }
+        ListFooterComponent={
+          canManage ? (
+            <View style={styles.listFooter}>
+              <Pressable
+                style={[
+                  styles.deleteButton,
+                  isReordering &&
+                    styles.disabledButton,
+                ]}
+                onPress={openDeleteConfirmation}
+                disabled={isReordering}
+                accessibilityRole="button"
+                accessibilityLabel="Usuń podróż"
+              >
+                <Text style={styles.deleteButtonText}>
+                  Usuń podróż
+                </Text>
+              </Pressable>
+
+              <Text style={styles.deleteHint}>
+                Usunięcie wymaga potwierdzenia.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.listFooter} />
+          )
+        }
+        contentContainerStyle={styles.content}
+        stickySectionHeadersEnabled={false}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+      />
 
       {isConfirmOpen && (
         <View style={styles.confirmOverlay}>
@@ -559,7 +632,7 @@ export default function TripDetails({
               {' „'}{trip.name}{'”?'}
             </Text>
 
-            <Text style={styles.demoWarning}>
+            <Text style={styles.warning}>
               Podróż oraz wszystkie jej punkty i odcinki
               zostaną trwale usunięte z bazy danych.
               Tej operacji nie można cofnąć.
@@ -588,7 +661,8 @@ export default function TripDetails({
               <Pressable
                 style={[
                   styles.confirmDeleteButton,
-                  isDeleting && styles.disabledButton,
+                  isDeleting &&
+                    styles.disabledButton,
                 ]}
                 onPress={() => void confirmDelete()}
                 disabled={isDeleting}
@@ -619,7 +693,7 @@ export default function TripDetails({
               {' „'}{pointPendingDelete.name}{'”?'}
             </Text>
 
-            <Text style={styles.demoWarning}>
+            <Text style={styles.warning}>
               Punkt zostanie trwale usunięty z bazy danych.
               Odcinki podróży zostaną zaktualizowane.
             </Text>
@@ -647,7 +721,8 @@ export default function TripDetails({
               <Pressable
                 style={[
                   styles.confirmDeleteButton,
-                  isDeletingPoint && styles.disabledButton,
+                  isDeletingPoint &&
+                    styles.disabledButton,
                 ]}
                 onPress={() => void confirmPointDelete()}
                 disabled={isDeletingPoint}
@@ -742,8 +817,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F172A',
     marginBottom: 12,
+    marginTop: 8,
   },
-  card: {
+  infoCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
@@ -773,27 +849,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 23,
   },
-  emptyTitle: {
-    color: '#334155',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  emptyDescription: {
-    color: '#64748B',
-    fontSize: 14,
-    lineHeight: 22,
-  },
   pointRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
-    paddingVertical: 10,
+    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: '#E2E8F0',
   },
-  pointRowBorder: {
+  rowBorder: {
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
-    marginTop: 8,
-    paddingTop: 16,
   },
   pointNumber: {
     width: 30,
@@ -866,21 +934,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 13,
   },
-  savingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 18,
-    paddingHorizontal: 6,
-  },
-  savingText: {
-    color: '#2563EB',
-    fontSize: 13,
-    fontWeight: '600',
-    flex: 1,
-  },
   segmentRow: {
-    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+    padding: 16,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: '#E2E8F0',
   },
   segmentTitle: {
     color: '#0F172A',
@@ -897,11 +956,47 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 5,
   },
+  sectionFooter: {
+    marginBottom: 20,
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 18,
+    marginBottom: 20,
+  },
+  emptyTitle: {
+    color: '#334155',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  emptyDescription: {
+    color: '#64748B',
+    fontSize: 14,
+    lineHeight: 22,
+    marginTop: 6,
+  },
+  savingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 16,
+    marginBottom: 18,
+  },
+  savingText: {
+    color: '#2563EB',
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+  },
   addPointButton: {
     backgroundColor: '#2563EB',
     borderRadius: 12,
     paddingVertical: 15,
     alignItems: 'center',
+    marginTop: 18,
   },
   addPointButtonText: {
     color: '#FFFFFF',
@@ -913,7 +1008,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textAlign: 'center',
     marginTop: 10,
-    marginBottom: 24,
+    marginBottom: 12,
+  },
+  listFooter: {
+    paddingTop: 24,
   },
   deleteButton: {
     borderWidth: 1,
@@ -961,7 +1059,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     lineHeight: 22,
   },
-  demoWarning: {
+  warning: {
     fontSize: 13,
     color: '#64748B',
     marginTop: 12,
@@ -1005,7 +1103,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
     padding: 12,
     borderRadius: 10,
-    marginBottom: 18,
+    marginTop: 14,
+    marginBottom: 14,
   },
   errorText: {
     color: '#B91C1C',
