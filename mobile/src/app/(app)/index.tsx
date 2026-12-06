@@ -1,0 +1,847 @@
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ApiHttpError } from '@/features/auth/auth-api';
+import { useAuth } from '@/features/auth/auth-context';
+
+import AddTripPointForm from '@/features/trips/components/AddTripPointForm';
+import CreateTripForm from '@/features/trips/components/CreateTripForm';
+import TripCard from '@/features/trips/components/TripCard';
+import TripDetails from '@/features/trips/components/TripDetails';
+
+import type { PlaceSuggestion } from '@/features/trips/places-service';
+import type { Trip } from '@/features/trips/mock-trips';
+
+import {
+  addTripPointInApi,
+  fetchTripPointsFromApi,
+} from '@/features/trips/points-api';
+
+import {
+  createTripInApi,
+  deleteTripInApi,
+  fetchTripDetailsFromApi,
+  fetchTripsFromApi,
+  updateTripInApi,
+  type CreateTripPayload,
+} from '@/features/trips/trips-api';
+
+type ActiveModal =
+  | { type: 'create' }
+  | { type: 'details'; tripId: string }
+  | { type: 'edit'; tripId: string }
+  | { type: 'add-point'; tripId: string }
+  | null;
+
+function sortTrips(trips: Trip[]): Trip[] {
+  return [...trips].sort((a, b) =>
+    b.startDate.localeCompare(a.startDate)
+  );
+}
+
+function getApiErrorMessage(error: unknown): string {
+  if (error instanceof ApiHttpError) {
+    switch (error.status) {
+      case 400:
+        return 'Niepoprawne dane. Sprawdź formularz.';
+      case 401:
+        return 'Sesja wygasła. Zaloguj się ponownie.';
+      case 403:
+        return 'Nie masz uprawnień do tej operacji.';
+      case 404:
+        return 'Nie znaleziono podróży lub nie masz do niej dostępu.';
+      case 409:
+        return 'Wystąpił konflikt podczas zapisywania danych.';
+      default:
+        return `Błąd serwera (${error.status}).`;
+    }
+  }
+
+  if (error instanceof TypeError) {
+    return 'Nie udało się połączyć z serwerem.';
+  }
+
+  return error instanceof Error
+    ? error.message
+    : 'Wystąpił nieznany błąd.';
+}
+
+export default function TripsScreen() {
+  const { accessToken } = useAuth();
+
+  const [trips, setTrips] = useState<Trip[]>([]);
+
+  const [tripPointsById, setTripPointsById] = useState<
+    Record<string, PlaceSuggestion[]>
+  >({});
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingDetails, setIsLoadingDetails] =
+    useState(false);
+  const [isPreparingEdit, setIsPreparingEdit] =
+    useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+  const [detailsError, setDetailsError] =
+    useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [activeModal, setActiveModal] =
+    useState<ActiveModal>(null);
+
+  const [detailsReloadIndex, setDetailsReloadIndex] =
+    useState(0);
+
+  const requestIdRef = useRef(0);
+
+  const activeTrip =
+    activeModal?.type === 'details' ||
+    activeModal?.type === 'edit' ||
+    activeModal?.type === 'add-point'
+      ? trips.find(
+          (trip) => trip.id === activeModal.tripId
+        ) ?? null
+      : null;
+
+  const detailsTripId =
+    activeModal?.type === 'details'
+      ? activeModal.tripId
+      : null;
+
+  const loadTrips = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+
+    setIsLoading(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      if (!accessToken) {
+        throw new Error('Brak aktywnej sesji.');
+      }
+
+      const data = await fetchTripsFromApi(accessToken);
+
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
+      setTrips(sortTrips(data));
+      setTripPointsById({});
+    } catch (err) {
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
+      setTrips([]);
+      setTripPointsById({});
+      setActiveModal(null);
+
+      setError(getApiErrorMessage(err));
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setIsLoading(false);
+      }
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    void loadTrips();
+
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [loadTrips]);
+
+  useEffect(() => {
+    if (!detailsTripId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    setIsLoadingDetails(true);
+    setDetailsError(null);
+
+    async function loadDetails() {
+      if (!accessToken) {
+        throw new Error(
+          'Brak aktywnej sesji. Zaloguj się ponownie.'
+        );
+      }
+
+      const tripId = detailsTripId as string;
+
+      const [fullTrip, points] = await Promise.all([
+        fetchTripDetailsFromApi(accessToken, tripId),
+        fetchTripPointsFromApi(accessToken, tripId),
+      ]);
+
+      if (cancelled) {
+        return;
+      }
+
+      setTrips((currentTrips) =>
+        currentTrips.map((trip) =>
+          trip.id === tripId ? fullTrip : trip
+        )
+      );
+
+      setTripPointsById((current) => ({
+        ...current,
+        [tripId]: points,
+      }));
+    }
+
+    void loadDetails()
+      .catch((err: unknown) => {
+        if (cancelled) {
+          return;
+        }
+
+        setTripPointsById((current) => ({
+          ...current,
+          [detailsTripId]: [],
+        }));
+
+        setDetailsError(getApiErrorMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingDetails(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [detailsTripId, accessToken, detailsReloadIndex]);
+
+  function openCreateForm() {
+    setNotice(null);
+    setActiveModal({ type: 'create' });
+  }
+
+  function openTripDetails(trip: Trip) {
+    setIsLoadingDetails(true);
+    setDetailsError(null);
+
+    setActiveModal({
+      type: 'details',
+      tripId: trip.id,
+    });
+  }
+
+  async function openEditForm(tripId: string) {
+    if (isPreparingEdit) {
+      return;
+    }
+
+    if (!accessToken) {
+      Alert.alert(
+        'Brak sesji',
+        'Zaloguj się ponownie.'
+      );
+      return;
+    }
+
+    setIsPreparingEdit(true);
+
+    try {
+      const fullTrip = await fetchTripDetailsFromApi(
+        accessToken,
+        tripId
+      );
+
+      setTrips((currentTrips) =>
+        currentTrips.map((trip) =>
+          trip.id === tripId ? fullTrip : trip
+        )
+      );
+
+      setActiveModal({
+        type: 'edit',
+        tripId,
+      });
+    } catch (err) {
+      Alert.alert(
+        'Nie udało się otworzyć edycji',
+        getApiErrorMessage(err)
+      );
+    } finally {
+      setIsPreparingEdit(false);
+    }
+  }
+
+  function openAddPointForm(tripId: string) {
+    setActiveModal({
+      type: 'add-point',
+      tripId,
+    });
+  }
+
+  function closeModal() {
+    if (isPreparingEdit) {
+      return;
+    }
+
+    setActiveModal(null);
+  }
+
+  function goBackToDetails(tripId: string) {
+    setIsLoadingDetails(true);
+    setDetailsError(null);
+
+    setActiveModal({
+      type: 'details',
+      tripId,
+    });
+  }
+
+  function handleModalBack() {
+    if (isPreparingEdit) {
+      return;
+    }
+
+    if (
+      activeModal?.type === 'edit' ||
+      activeModal?.type === 'add-point'
+    ) {
+      goBackToDetails(activeModal.tripId);
+    } else {
+      closeModal();
+    }
+  }
+
+  async function handleCreateTrip(
+    payload: CreateTripPayload
+  ) {
+    if (!accessToken) {
+      throw new Error(
+        'Brak aktywnej sesji. Zaloguj się ponownie.'
+      );
+    }
+
+    try {
+      const createdTrip = await createTripInApi(
+        accessToken,
+        payload
+      );
+
+      setTrips((currentTrips) =>
+        sortTrips([...currentTrips, createdTrip])
+      );
+
+      setActiveModal(null);
+
+      setNotice(
+        `Podróż „${createdTrip.name}” została zapisana w bazie danych.`
+      );
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err));
+    }
+  }
+
+  async function handleUpdateTrip(
+    payload: CreateTripPayload
+  ) {
+    if (activeModal?.type !== 'edit') {
+      throw new Error(
+        'Nie wybrano podróży do edycji.'
+      );
+    }
+
+    if (!accessToken) {
+      throw new Error(
+        'Brak aktywnej sesji. Zaloguj się ponownie.'
+      );
+    }
+
+    const tripId = activeModal.tripId;
+
+    try {
+      const updatedTrip = await updateTripInApi(
+        accessToken,
+        tripId,
+        payload
+      );
+
+      setTrips((currentTrips) =>
+        sortTrips(
+          currentTrips.map((trip) =>
+            trip.id === tripId ? updatedTrip : trip
+          )
+        )
+      );
+
+      setNotice(
+        `Zmiany w podróży „${updatedTrip.name}” zostały zapisane w bazie danych.`
+      );
+
+      goBackToDetails(tripId);
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err));
+    }
+  }
+
+  async function handleAddTripPoint(
+    place: PlaceSuggestion
+  ) {
+    if (activeModal?.type !== 'add-point') {
+      throw new Error(
+        'Nie wybrano podróży do dodania punktu.'
+      );
+    }
+
+    if (!accessToken) {
+      throw new Error(
+        'Brak aktywnej sesji. Zaloguj się ponownie.'
+      );
+    }
+
+    const tripId = activeModal.tripId;
+
+    if (!trips.some((trip) => trip.id === tripId)) {
+      throw new Error(
+        'Nie znaleziono wybranej podróży.'
+      );
+    }
+
+    try {
+      const savedPoint = await addTripPointInApi(
+        accessToken,
+        tripId,
+        place
+      );
+
+      setTripPointsById((current) => ({
+        ...current,
+        [tripId]: [
+          ...(current[tripId] ?? []),
+          savedPoint,
+        ],
+      }));
+
+      setNotice(
+        `Punkt „${savedPoint.name}” został zapisany w bazie danych.`
+      );
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err));
+    }
+  }
+
+  async function handleDeleteTrip(tripId: string) {
+    if (
+      activeModal?.type !== 'details' ||
+      activeModal.tripId !== tripId
+    ) {
+      throw new Error(
+        'Nie wybrano podróży do usunięcia.'
+      );
+    }
+
+    if (!accessToken) {
+      throw new Error(
+        'Brak aktywnej sesji. Zaloguj się ponownie.'
+      );
+    }
+
+    const existingTrip = trips.find(
+      (trip) => trip.id === tripId
+    );
+
+    if (!existingTrip) {
+      throw new Error(
+        'Nie znaleziono wybranej podróży.'
+      );
+    }
+
+    try {
+      await deleteTripInApi(accessToken, tripId);
+
+      setTrips((currentTrips) =>
+        currentTrips.filter(
+          (trip) => trip.id !== tripId
+        )
+      );
+
+      setTripPointsById((current) => {
+        const next = { ...current };
+        delete next[tripId];
+        return next;
+      });
+
+      setActiveModal(null);
+
+      setNotice(
+        `Podróż „${existingTrip.name}” została usunięta z bazy danych.`
+      );
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err));
+    }
+  }
+
+  return (
+    <SafeAreaView
+      style={styles.container}
+      edges={['top', 'left', 'right']}
+    >
+      <View style={styles.header}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>
+            Moje podróże
+          </Text>
+
+          <Pressable
+            style={styles.addButton}
+            onPress={openCreateForm}
+            accessibilityRole="button"
+            accessibilityLabel="Dodaj nową podróż"
+          >
+            <Text style={styles.addButtonText}>
+              + Dodaj
+            </Text>
+          </Pressable>
+        </View>
+
+        <Text style={styles.subtitle}>
+          Twoja historia podróżowania
+        </Text>
+
+        <Text style={styles.modeLabel}>
+          Lista pobierana z TravelOnTheGravel API
+        </Text>
+      </View>
+
+      {notice ? (
+        <View style={styles.noticeBox}>
+          <Text style={styles.noticeText}>
+            {notice}
+          </Text>
+        </View>
+      ) : null}
+
+      {isLoading ? (
+        <View style={styles.center}>
+          <ActivityIndicator
+            size="large"
+            color="#2563EB"
+          />
+
+          <Text style={styles.message}>
+            Pobieranie podróży z serwera...
+          </Text>
+        </View>
+      ) : error ? (
+        <View style={styles.center}>
+          <Text style={styles.errorTitle}>
+            Wystąpił błąd
+          </Text>
+
+          <Text style={styles.message}>
+            {error}
+          </Text>
+
+          <Pressable
+            style={styles.retryButton}
+            onPress={() => void loadTrips()}
+          >
+            <Text style={styles.primaryButtonText}>
+              Spróbuj ponownie
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <FlatList
+          data={trips}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <TripCard
+              trip={item}
+              onPress={() =>
+                openTripDetails(item)
+              }
+            />
+          )}
+          contentContainerStyle={
+            styles.listContent
+          }
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyTitle}>
+                Nie masz jeszcze podróży
+              </Text>
+
+              <Text style={styles.message}>
+                Twoje konto nie ma zapisanych
+                podróży w bazie danych.
+              </Text>
+            </View>
+          }
+          refreshing={isLoading}
+          onRefresh={() => void loadTrips()}
+        />
+      )}
+
+      <Modal
+        visible={activeModal !== null}
+        animationType="slide"
+        onRequestClose={handleModalBack}
+      >
+        {activeModal?.type === 'create' ? (
+          <CreateTripForm
+            isDemo={false}
+            onCancel={closeModal}
+            onSubmit={handleCreateTrip}
+          />
+        ) : null}
+
+        {activeModal?.type === 'details' &&
+        activeTrip ? (
+          isLoadingDetails || isPreparingEdit ? (
+            <SafeAreaView style={styles.center}>
+              <ActivityIndicator
+                size="large"
+                color="#2563EB"
+              />
+
+              <Text style={styles.message}>
+                Pobieranie szczegółów i punktów podróży...
+              </Text>
+            </SafeAreaView>
+          ) : detailsError ? (
+            <SafeAreaView style={styles.center}>
+              <Text style={styles.errorTitle}>
+                Nie udało się pobrać podróży
+              </Text>
+
+              <Text style={styles.message}>
+                {detailsError}
+              </Text>
+
+              <Pressable
+                style={styles.retryButton}
+                onPress={() =>
+                  setDetailsReloadIndex(
+                    (current) => current + 1
+                  )
+                }
+              >
+                <Text style={styles.primaryButtonText}>
+                  Spróbuj ponownie
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={closeModal}
+              >
+                <Text style={styles.secondaryButtonText}>
+                  Wróć do listy
+                </Text>
+              </Pressable>
+            </SafeAreaView>
+          ) : (
+            <TripDetails
+              trip={activeTrip}
+              onBack={closeModal}
+              onEdit={() =>
+                void openEditForm(activeTrip.id)
+              }
+              onDelete={handleDeleteTrip}
+              points={
+                tripPointsById[activeTrip.id] ?? []
+              }
+              onAddPoint={() =>
+                openAddPointForm(activeTrip.id)
+              }
+            />
+          )
+        ) : null}
+
+        {activeModal?.type === 'edit' &&
+        activeTrip ? (
+          <CreateTripForm
+            key={activeTrip.id}
+            isDemo={false}
+            initialTrip={activeTrip}
+            onCancel={() =>
+              goBackToDetails(activeTrip.id)
+            }
+            onSubmit={handleUpdateTrip}
+          />
+        ) : null}
+
+        {activeModal?.type === 'add-point' &&
+        activeTrip ? (
+          <AddTripPointForm
+            key={activeTrip.id}
+            tripName={activeTrip.name}
+            points={
+              tripPointsById[activeTrip.id] ?? []
+            }
+            onCancel={() =>
+              goBackToDetails(activeTrip.id)
+            }
+            onSave={handleAddTripPoint}
+          />
+        ) : null}
+
+        {activeModal?.type !== 'create' &&
+          activeModal !== null &&
+          !activeTrip && (
+            <SafeAreaView style={styles.center}>
+              <Text style={styles.errorTitle}>
+                Nie znaleziono podróży
+              </Text>
+
+              <Pressable
+                style={styles.retryButton}
+                onPress={closeModal}
+              >
+                <Text style={styles.primaryButtonText}>
+                  Wróć do listy
+                </Text>
+              </Pressable>
+            </SafeAreaView>
+          )}
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 14,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#0F172A',
+    flexShrink: 1,
+  },
+  addButton: {
+    backgroundColor: '#2563EB',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  addButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  subtitle: {
+    fontSize: 15,
+    color: '#64748B',
+    marginTop: 6,
+  },
+  modeLabel: {
+    fontSize: 12,
+    color: '#047857',
+    marginTop: 10,
+    fontWeight: '600',
+  },
+  noticeBox: {
+    marginHorizontal: 20,
+    marginBottom: 14,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#ECFDF5',
+  },
+  noticeText: {
+    color: '#047857',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  listContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 32,
+    flexGrow: 1,
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    backgroundColor: '#F8FAFC',
+  },
+  message: {
+    fontSize: 15,
+    color: '#64748B',
+    textAlign: 'center',
+    marginTop: 12,
+    lineHeight: 22,
+  },
+  errorTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#DC2626',
+    textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 24,
+    backgroundColor: '#2563EB',
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  secondaryButton: {
+    marginTop: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+  },
+  secondaryButtonText: {
+    color: '#2563EB',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+  },
+  emptyTitle: {
+    fontSize: 19,
+    fontWeight: '600',
+    color: '#0F172A',
+    textAlign: 'center',
+  },
+});

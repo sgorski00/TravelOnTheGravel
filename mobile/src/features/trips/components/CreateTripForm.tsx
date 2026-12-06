@@ -340,25 +340,29 @@ export default function CreateTripForm({
             </View>
           )}
 
-          <Pressable
-            style={[
-              styles.saveButton,
-              isSaving && styles.disabledButton,
-            ]}
-            onPress={() => void submit()}
-            disabled={isSaving}
-            accessibilityRole="button"
-          >
-            {isSaving ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.saveButtonText}>
-                {isEditing
-                  ? 'Zapisz zmiany'
-                  : 'Dodaj do listy demo'}
-              </Text>
-            )}
-          </Pressable>
+
+<Pressable
+  style={[
+    styles.saveButton,
+    isSaving && styles.disabledButton,
+  ]}
+  onPress={() => void submit()}
+  disabled={isSaving}
+  accessibilityRole="button"
+>
+  {isSaving ? (
+    <ActivityIndicator color="#FFFFFF" />
+  ) : (
+    <Text style={styles.saveButtonText}>
+      {isEditing
+        ? 'Zapisz zmiany'
+        : isDemo
+          ? 'Dodaj do listy demo'
+          : 'Dodaj podróż'}
+    </Text>
+  )}
+</Pressable>
+
 
           <Text style={styles.requiredNote}>
             * Pola wymagane

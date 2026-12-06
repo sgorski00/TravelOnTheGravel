@@ -1,6 +1,13 @@
 
-import { API_URL } from '@/lib/api';
+import { ApiHttpError } from '@/features/auth/auth-api';
 import type { Trip } from './mock-trips';
+
+export type CreateTripPayload = {
+  name: string;
+  startDate: string;
+  endDate?: string | null;
+  description?: string | null;
+};
 
 type TripSummaryResponse = {
   id: number;
@@ -9,54 +16,70 @@ type TripSummaryResponse = {
   endDate: string | null;
 };
 
-export type CreateTripPayload = {
+type TripResponse = {
+  id: number;
   name: string;
   startDate: string;
   endDate: string | null;
   description: string | null;
-};
-
-type TripResponse = TripSummaryResponse & {
-  description: string | null;
   createdAt: string;
 };
 
-type ApiErrorResponse = {
-  message?: string;
-  fieldErrors?: {
-    field: string;
-    message: string;
-  }[];
-};
+function getApiBaseUrl(): string {
+  const baseUrl = process.env.EXPO_PUBLIC_API_URL
+    ?.trim()
+    .replace(/\/+$/, '');
+
+  if (!baseUrl) {
+    throw new Error('Nie ustawiono adresu API.');
+  }
+
+  return baseUrl;
+}
+
+function toTrip(data: TripResponse): Trip {
+  if (
+    typeof data.id !== 'number' ||
+    typeof data.name !== 'string' ||
+    typeof data.startDate !== 'string'
+  ) {
+    throw new Error(
+      'Serwer zwrócił nieprawidłowe dane podróży.'
+    );
+  }
+
+  return {
+    id: String(data.id),
+    name: data.name,
+    startDate: data.startDate,
+    endDate: data.endDate ?? undefined,
+    description: data.description ?? undefined,
+  };
+}
 
 export async function fetchTripsFromApi(
   accessToken: string
 ): Promise<Trip[]> {
-  if (!accessToken) {
-    throw new Error('Brak tokena użytkownika.');
-  }
-
-  const response = await fetch(`${API_URL}/api/trips`, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (response.status === 401) {
-    throw new Error(
-      'Sesja wygasła lub użytkownik nie jest zalogowany.'
-    );
-  }
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/trips`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }
+  );
 
   if (!response.ok) {
-    throw new Error(
-      `Nie udało się pobrać podróży. HTTP ${response.status}`
-    );
+    throw new ApiHttpError(response.status);
   }
 
   const data = (await response.json()) as TripSummaryResponse[];
+
+  if (!Array.isArray(data)) {
+    throw new Error('Nieprawidłowa odpowiedź API.');
+  }
 
   return data
     .map(
@@ -67,21 +90,42 @@ export async function fetchTripsFromApi(
         endDate: trip.endDate ?? undefined,
       })
     )
-    .sort((a, b) => b.startDate.localeCompare(a.startDate));
+    .sort((a, b) =>
+      b.startDate.localeCompare(a.startDate)
+    );
 }
 
-export async function createTripFromApi(
+export async function fetchTripDetailsFromApi(
+  accessToken: string,
+  tripId: string
+): Promise<Trip> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
+  }
+
+  const data = (await response.json()) as TripResponse;
+
+  return toTrip(data);
+}
+
+export async function createTripInApi(
   accessToken: string,
   payload: CreateTripPayload
 ): Promise<Trip> {
-  if (!accessToken) {
-    throw new Error('Zaloguj się, aby zapisać podróż.');
-  }
-
-  let response: Response;
-
-  try {
-    response = await fetch(`${API_URL}/api/trips`, {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/trips`,
+    {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -89,52 +133,60 @@ export async function createTripFromApi(
         Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify(payload),
-    });
-  } catch {
-    throw new Error(
-      'Nie można połączyć się z serwerem. Sprawdź połączenie z API.'
-    );
-  }
-
-  if (response.status === 401) {
-    throw new Error(
-      'Sesja wygasła. Zaloguj się ponownie.'
-    );
-  }
-
-  if (response.status === 403) {
-    throw new Error(
-      'Nie masz uprawnień do utworzenia podróży.'
-    );
-  }
+    }
+  );
 
   if (!response.ok) {
-    let details: ApiErrorResponse | null = null;
-
-    try {
-      details = (await response.json()) as ApiErrorResponse;
-    } catch {
-    }
-
-    const fieldMessages = details?.fieldErrors
-      ?.map((item) => item.message)
-      .filter(Boolean)
-      .join(' ');
-
-    throw new Error(
-      fieldMessages ||
-        details?.message ||
-        `Nie udało się zapisać podróży. HTTP ${response.status}`
-    );
+    throw new ApiHttpError(response.status);
   }
 
-  const created = (await response.json()) as TripResponse;
+  const data = (await response.json()) as TripResponse;
 
-  return {
-    id: String(created.id),
-    name: created.name,
-    startDate: created.startDate,
-    endDate: created.endDate ?? undefined,
-    description: created.description ?? undefined,
-  };
+  return toTrip(data);
+}
+
+export async function updateTripInApi(
+  accessToken: string,
+  tripId: string,
+  payload: CreateTripPayload
+): Promise<Trip> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}`,
+    {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
+  }
+
+  const data = (await response.json()) as TripResponse;
+
+  return toTrip(data);
+}
+
+export async function deleteTripInApi(
+  accessToken: string,
+  tripId: string
+): Promise<void> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
+  }
 }

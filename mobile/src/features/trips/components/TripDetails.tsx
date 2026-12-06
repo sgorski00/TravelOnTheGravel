@@ -237,7 +237,7 @@ export default function TripDetails({
         </Pressable>
 
         <Text style={styles.pointsHint}>
-          Punkty są obecnie zapisywane tylko w trybie demo.
+          Punkty są zapisywane w bazie danych.
         </Text>
 
         <Pressable
@@ -269,9 +269,9 @@ export default function TripDetails({
             </Text>
 
             <Text style={styles.demoWarning}>
-              W trybie demonstracyjnym podróż zniknie
-              z bieżącej listy. Dane demonstracyjne
-              wrócą po ponownym uruchomieniu aplikacji.
+              Uwaga! Podróż oraz wszystkie jej punkty
+              i odcinki zostaną trwale usunięte z bazy danych.
+              Tej operacji nie można cofnąć.
             </Text>
 
             {deleteError && (
