@@ -17,11 +17,14 @@ import type { PlaceSuggestion } from '../places-service';
 
 type TripDetailsProps = {
   trip: Trip;
+  canManage?: boolean;
   onBack: () => void;
   onEdit: () => void;
   onDelete: (tripId: string) => Promise<void>;
   points: PlaceSuggestion[];
   onAddPoint: () => void;
+  onEditPoint?: (point: PlaceSuggestion) => void;
+  onDeletePoint?: (pointId: string) => Promise<void>;
 };
 
 function formatDate(date: string): string {
@@ -38,11 +41,14 @@ function formatDate(date: string): string {
 
 export default function TripDetails({
   trip,
+  canManage = false,
   onBack,
   onEdit,
   onDelete,
   points,
   onAddPoint,
+  onEditPoint,
+  onDeletePoint,
 }: TripDetailsProps) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -50,7 +56,20 @@ export default function TripDetails({
     null
   );
 
+  const [pointPendingDelete, setPointPendingDelete] =
+    useState<PlaceSuggestion | null>(null);
+
+  const [isDeletingPoint, setIsDeletingPoint] =
+    useState(false);
+
+  const [deletePointError, setDeletePointError] =
+    useState<string | null>(null);
+
   function openDeleteConfirmation() {
+    if (!canManage) {
+      return;
+    }
+
     setDeleteError(null);
     setIsConfirmOpen(true);
   }
@@ -65,7 +84,7 @@ export default function TripDetails({
   }
 
   async function confirmDelete() {
-    if (isDeleting) {
+    if (isDeleting || !canManage) {
       return;
     }
 
@@ -82,6 +101,54 @@ export default function TripDetails({
       );
 
       setIsDeleting(false);
+    }
+  }
+
+  function openPointDeleteConfirmation(
+    point: PlaceSuggestion
+  ) {
+    if (!canManage || !onDeletePoint) {
+      return;
+    }
+
+    setDeletePointError(null);
+    setPointPendingDelete(point);
+  }
+
+  function cancelPointDelete() {
+    if (isDeletingPoint) {
+      return;
+    }
+
+    setPointPendingDelete(null);
+    setDeletePointError(null);
+  }
+
+  async function confirmPointDelete() {
+    if (
+      !canManage ||
+      !onDeletePoint ||
+      !pointPendingDelete ||
+      isDeletingPoint
+    ) {
+      return;
+    }
+
+    setIsDeletingPoint(true);
+    setDeletePointError(null);
+
+    try {
+      await onDeletePoint(String(pointPendingDelete.id));
+
+      setPointPendingDelete(null);
+    } catch (err) {
+      setDeletePointError(
+        err instanceof Error
+          ? err.message
+          : 'Nie udało się usunąć punktu.'
+      );
+    } finally {
+      setIsDeletingPoint(false);
     }
   }
 
@@ -107,16 +174,18 @@ export default function TripDetails({
             Szczegóły podróży
           </Text>
 
-          <Pressable
-            style={styles.editButton}
-            onPress={onEdit}
-            accessibilityRole="button"
-            accessibilityLabel="Edytuj podróż"
-          >
-            <Text style={styles.editButtonText}>
-              Edytuj
-            </Text>
-          </Pressable>
+          {canManage && (
+            <Pressable
+              style={styles.editButton}
+              onPress={onEdit}
+              accessibilityRole="button"
+              accessibilityLabel="Edytuj podróż"
+            >
+              <Text style={styles.editButtonText}>
+                Edytuj
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
 
@@ -181,7 +250,7 @@ export default function TripDetails({
         </View>
 
         <Text style={styles.sectionTitle}>
-          Punkty podróży
+          Punkty podróży ({points.length})
         </Text>
 
         <View style={styles.card}>
@@ -211,7 +280,7 @@ export default function TripDetails({
                   </Text>
                 </View>
 
-                <View style={styles.pointText}>
+                <View style={styles.pointContent}>
                   <Text style={styles.pointName}>
                     {point.name}
                   </Text>
@@ -219,41 +288,81 @@ export default function TripDetails({
                   <Text style={styles.pointCountry}>
                     {point.country}
                   </Text>
+
+                  {canManage &&
+                    onEditPoint &&
+                    onDeletePoint && (
+                      <View style={styles.pointActions}>
+                        <Pressable
+                          style={styles.pointEditButton}
+                          onPress={() => onEditPoint(point)}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            `Edytuj punkt ${point.name}`
+                          }
+                        >
+                          <Text style={styles.pointEditText}>
+                            Edytuj
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          style={styles.pointDeleteButton}
+                          onPress={() =>
+                            openPointDeleteConfirmation(point)
+                          }
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            `Usuń punkt ${point.name}`
+                          }
+                        >
+                          <Text style={styles.pointDeleteText}>
+                            Usuń
+                          </Text>
+                        </Pressable>
+                      </View>
+                    )}
                 </View>
               </View>
             ))
           )}
         </View>
 
-        <Pressable
-          style={styles.addPointButton}
-          onPress={onAddPoint}
-          accessibilityRole="button"
-          accessibilityLabel="Dodaj punkt podróży"
-        >
-          <Text style={styles.addPointButtonText}>
-            + Dodaj punkt podróży
-          </Text>
-        </Pressable>
+        {canManage && (
+          <Pressable
+            style={styles.addPointButton}
+            onPress={onAddPoint}
+            accessibilityRole="button"
+            accessibilityLabel="Dodaj punkt podróży"
+          >
+            <Text style={styles.addPointButtonText}>
+              + Dodaj punkt podróży
+            </Text>
+          </Pressable>
+        )}
 
         <Text style={styles.pointsHint}>
-          Punkty są zapisywane w bazie danych.
+          Punkty podróży są zapisywane w bazie danych.
         </Text>
 
-        <Pressable
-          style={styles.deleteButton}
-          onPress={openDeleteConfirmation}
-          accessibilityRole="button"
-          accessibilityLabel="Usuń podróż"
-        >
-          <Text style={styles.deleteButtonText}>
-            Usuń podróż
-          </Text>
-        </Pressable>
+        {canManage && (
+          <>
+            <Pressable
+              style={styles.deleteButton}
+              onPress={openDeleteConfirmation}
+              accessibilityRole="button"
+              accessibilityLabel="Usuń podróż"
+            >
+              <Text style={styles.deleteButtonText}>
+                Usuń podróż
+              </Text>
+            </Pressable>
 
-        <Text style={styles.deleteHint}>
-          Usunięcie wymaga potwierdzenia.
-        </Text>
+            <Text style={styles.deleteHint}>
+              Usunięcie wymaga potwierdzenia.
+            </Text>
+          </>
+        )}
       </ScrollView>
 
       {isConfirmOpen && (
@@ -269,8 +378,8 @@ export default function TripDetails({
             </Text>
 
             <Text style={styles.demoWarning}>
-              Uwaga! Podróż oraz wszystkie jej punkty
-              i odcinki zostaną trwale usunięte z bazy danych.
+              Podróż oraz wszystkie jej punkty i odcinki
+              zostaną trwale usunięte z bazy danych.
               Tej operacji nie można cofnąć.
             </Text>
 
@@ -308,6 +417,65 @@ export default function TripDetails({
                 ) : (
                   <Text style={styles.confirmDeleteText}>
                     Usuń
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {pointPendingDelete && (
+        <View style={styles.confirmOverlay}>
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>
+              Usunąć punkt?
+            </Text>
+
+            <Text style={styles.confirmMessage}>
+              Czy na pewno chcesz usunąć punkt
+              {' „'}{pointPendingDelete.name}{'”?'}
+            </Text>
+
+            <Text style={styles.demoWarning}>
+              Punkt zostanie trwale usunięty z bazy danych.
+              Odcinki podróży zostaną zaktualizowane.
+            </Text>
+
+            {deletePointError && (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>
+                  {deletePointError}
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.confirmButtons}>
+              <Pressable
+                style={styles.cancelButton}
+                onPress={cancelPointDelete}
+                disabled={isDeletingPoint}
+                accessibilityRole="button"
+              >
+                <Text style={styles.cancelButtonText}>
+                  Anuluj
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={[
+                  styles.confirmDeleteButton,
+                  isDeletingPoint && styles.disabledButton,
+                ]}
+                onPress={() => void confirmPointDelete()}
+                disabled={isDeletingPoint}
+                accessibilityRole="button"
+              >
+                {isDeletingPoint ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.confirmDeleteText}>
+                    Usuń punkt
                   </Text>
                 )}
               </Pressable>
@@ -436,9 +604,9 @@ const styles = StyleSheet.create({
   },
   pointRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 12,
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
   pointRowBorder: {
     borderTopWidth: 1,
@@ -459,7 +627,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  pointText: {
+  pointContent: {
     flex: 1,
   },
   pointName: {
@@ -471,6 +639,33 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontSize: 13,
     marginTop: 4,
+  },
+  pointActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  pointEditButton: {
+    borderRadius: 8,
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  pointEditText: {
+    color: '#1D4ED8',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  pointDeleteButton: {
+    borderRadius: 8,
+    backgroundColor: '#FEF2F2',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  pointDeleteText: {
+    color: '#B91C1C',
+    fontWeight: '600',
+    fontSize: 13,
   },
   addPointButton: {
     backgroundColor: '#2563EB',

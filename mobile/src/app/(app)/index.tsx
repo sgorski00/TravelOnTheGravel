@@ -24,6 +24,7 @@ import { useAuth } from '@/features/auth/auth-context';
 
 import AddTripPointForm from '@/features/trips/components/AddTripPointForm';
 import CreateTripForm from '@/features/trips/components/CreateTripForm';
+import EditTripPointForm from '@/features/trips/components/EditTripPointForm';
 import TripCard from '@/features/trips/components/TripCard';
 import TripDetails from '@/features/trips/components/TripDetails';
 
@@ -32,7 +33,10 @@ import type { Trip } from '@/features/trips/mock-trips';
 
 import {
   addTripPointInApi,
+  deleteTripPointInApi,
   fetchTripPointsFromApi,
+  updateTripPointInApi,
+  type UpdateTripPointPayload,
 } from '@/features/trips/points-api';
 
 import {
@@ -49,6 +53,11 @@ type ActiveModal =
   | { type: 'details'; tripId: string }
   | { type: 'edit'; tripId: string }
   | { type: 'add-point'; tripId: string }
+  | {
+      type: 'edit-point';
+      tripId: string;
+      pointId: string;
+    }
   | null;
 
 function sortTrips(trips: Trip[]): Trip[] {
@@ -67,7 +76,7 @@ function getApiErrorMessage(error: unknown): string {
       case 403:
         return 'Nie masz uprawnień do tej operacji.';
       case 404:
-        return 'Nie znaleziono podróży lub nie masz do niej dostępu.';
+        return 'Nie znaleziono zasobu lub nie masz do niego dostępu.';
       case 409:
         return 'Wystąpił konflikt podczas zapisywania danych.';
       default:
@@ -115,9 +124,18 @@ export default function TripsScreen() {
   const activeTrip =
     activeModal?.type === 'details' ||
     activeModal?.type === 'edit' ||
-    activeModal?.type === 'add-point'
+    activeModal?.type === 'add-point' ||
+    activeModal?.type === 'edit-point'
       ? trips.find(
           (trip) => trip.id === activeModal.tripId
+        ) ?? null
+      : null;
+
+  const editingPoint =
+    activeModal?.type === 'edit-point'
+      ? tripPointsById[activeModal.tripId]?.find(
+          (point) =>
+            String(point.id) === activeModal.pointId
         ) ?? null
       : null;
 
@@ -178,6 +196,8 @@ export default function TripsScreen() {
 
     let cancelled = false;
 
+    const tripId = detailsTripId;
+
     setIsLoadingDetails(true);
     setDetailsError(null);
 
@@ -187,8 +207,6 @@ export default function TripsScreen() {
           'Brak aktywnej sesji. Zaloguj się ponownie.'
         );
       }
-
-      const tripId = detailsTripId as string;
 
       const [fullTrip, points] = await Promise.all([
         fetchTripDetailsFromApi(accessToken, tripId),
@@ -216,11 +234,6 @@ export default function TripsScreen() {
         if (cancelled) {
           return;
         }
-
-        setTripPointsById((current) => ({
-          ...current,
-          [detailsTripId]: [],
-        }));
 
         setDetailsError(getApiErrorMessage(err));
       })
@@ -298,6 +311,18 @@ export default function TripsScreen() {
     });
   }
 
+  function openEditPointForm(point: PlaceSuggestion) {
+    if (activeModal?.type !== 'details') {
+      return;
+    }
+
+    setActiveModal({
+      type: 'edit-point',
+      tripId: activeModal.tripId,
+      pointId: String(point.id),
+    });
+  }
+
   function closeModal() {
     if (isPreparingEdit) {
       return;
@@ -323,7 +348,8 @@ export default function TripsScreen() {
 
     if (
       activeModal?.type === 'edit' ||
-      activeModal?.type === 'add-point'
+      activeModal?.type === 'add-point' ||
+      activeModal?.type === 'edit-point'
     ) {
       goBackToDetails(activeModal.tripId);
     } else {
@@ -442,6 +468,105 @@ export default function TripsScreen() {
 
       setNotice(
         `Punkt „${savedPoint.name}” został zapisany w bazie danych.`
+      );
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err));
+    }
+  }
+
+  async function handleUpdateTripPoint(
+    payload: UpdateTripPointPayload
+  ) {
+    if (activeModal?.type !== 'edit-point') {
+      throw new Error(
+        'Nie wybrano punktu do edycji.'
+      );
+    }
+
+    if (!accessToken) {
+      throw new Error(
+        'Brak aktywnej sesji. Zaloguj się ponownie.'
+      );
+    }
+
+    const { tripId, pointId } = activeModal;
+
+    try {
+      const updatedPoint = await updateTripPointInApi(
+        accessToken,
+        tripId,
+        pointId,
+        payload
+      );
+
+      setTripPointsById((current) => ({
+        ...current,
+        [tripId]: (current[tripId] ?? []).map(
+          (point) =>
+            String(point.id) === pointId
+              ? updatedPoint
+              : point
+        ),
+      }));
+
+      setNotice(
+        `Punkt „${updatedPoint.name}” został zaktualizowany.`
+      );
+
+      goBackToDetails(tripId);
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err));
+    }
+  }
+
+  async function handleDeleteTripPoint(
+    pointId: string
+  ) {
+    if (activeModal?.type !== 'details') {
+      throw new Error(
+        'Nie wybrano podróży.'
+      );
+    }
+
+    if (!accessToken) {
+      throw new Error(
+        'Brak aktywnej sesji. Zaloguj się ponownie.'
+      );
+    }
+
+    const tripId = activeModal.tripId;
+    const points = tripPointsById[tripId] ?? [];
+
+    const point = points.find(
+      (item) => String(item.id) === pointId
+    );
+
+    if (!point) {
+      throw new Error(
+        'Nie znaleziono punktu podróży.'
+      );
+    }
+
+    try {
+      await deleteTripPointInApi(
+        accessToken,
+        tripId,
+        pointId
+      );
+
+      setTripPointsById((current) => ({
+        ...current,
+        [tripId]: (current[tripId] ?? []).filter(
+          (item) => String(item.id) !== pointId
+        ),
+      }));
+
+      setNotice(
+        `Punkt „${point.name}” został usunięty.`
+      );
+
+      setDetailsReloadIndex(
+        (current) => current + 1
       );
     } catch (err) {
       throw new Error(getApiErrorMessage(err));
@@ -662,6 +787,7 @@ export default function TripsScreen() {
             </SafeAreaView>
           ) : (
             <TripDetails
+              canManage
               trip={activeTrip}
               onBack={closeModal}
               onEdit={() =>
@@ -674,6 +800,8 @@ export default function TripsScreen() {
               onAddPoint={() =>
                 openAddPointForm(activeTrip.id)
               }
+              onEditPoint={openEditPointForm}
+              onDeletePoint={handleDeleteTripPoint}
             />
           )
         ) : null}
@@ -706,12 +834,28 @@ export default function TripsScreen() {
           />
         ) : null}
 
-        {activeModal?.type !== 'create' &&
-          activeModal !== null &&
-          !activeTrip && (
+        {activeModal?.type === 'edit-point' &&
+        activeTrip &&
+        editingPoint ? (
+          <EditTripPointForm
+            key={`${activeModal.tripId}-${activeModal.pointId}`}
+            tripName={activeTrip.name}
+            point={editingPoint}
+            onCancel={() =>
+              goBackToDetails(activeTrip.id)
+            }
+            onSubmit={handleUpdateTripPoint}
+          />
+        ) : null}
+
+        {activeModal !== null &&
+          activeModal.type !== 'create' &&
+          (!activeTrip ||
+            (activeModal.type === 'edit-point' &&
+              !editingPoint)) && (
             <SafeAreaView style={styles.center}>
               <Text style={styles.errorTitle}>
-                Nie znaleziono podróży
+                Nie znaleziono wybranych danych
               </Text>
 
               <Pressable

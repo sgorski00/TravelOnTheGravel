@@ -2,6 +2,12 @@
 import { ApiHttpError } from '@/features/auth/auth-api';
 import type { PlaceSuggestion } from './places-service';
 
+export type UpdateTripPointPayload = {
+  name: string;
+  latitude: number;
+  longitude: number;
+};
+
 type PointResponse = {
   id: number;
   name: string;
@@ -47,20 +53,48 @@ function toPlaceSuggestion(
   } as PlaceSuggestion;
 }
 
+function validatePayload(
+  payload: UpdateTripPointPayload
+): void {
+  if (!payload.name.trim() || payload.name.length > 255) {
+    throw new Error('Nieprawidłowa nazwa punktu.');
+  }
+
+  if (
+    !Number.isFinite(payload.latitude) ||
+    !Number.isFinite(payload.longitude) ||
+    payload.latitude < -90 ||
+    payload.latitude > 90 ||
+    payload.longitude < -180 ||
+    payload.longitude > 180
+  ) {
+    throw new Error('Nieprawidłowe współrzędne punktu.');
+  }
+}
+
+function getPointPath(
+  tripId: string,
+  pointId?: string
+): string {
+  const basePath =
+    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}/points`;
+
+  return pointId
+    ? `${basePath}/${encodeURIComponent(pointId)}`
+    : basePath;
+}
+
 export async function fetchTripPointsFromApi(
   accessToken: string,
   tripId: string
 ): Promise<PlaceSuggestion[]> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}/points`,
-    {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-      },
-    }
-  );
+  const response = await fetch(getPointPath(tripId), {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
 
   if (!response.ok) {
     throw new ApiHttpError(response.status);
@@ -95,39 +129,63 @@ export async function addTripPointInApi(
 
   if (
     typeof latitude !== 'number' ||
-    typeof longitude !== 'number' ||
-    !Number.isFinite(latitude) ||
-    !Number.isFinite(longitude) ||
-    latitude < -90 ||
-    latitude > 90 ||
-    longitude < -180 ||
-    longitude > 180
+    typeof longitude !== 'number'
   ) {
     throw new Error(
       'Wybrane miejsce nie ma prawidłowych współrzędnych.'
     );
   }
 
-  const name = place.name.trim();
+  const payload: UpdateTripPointPayload = {
+    name: place.name.trim(),
+    latitude,
+    longitude,
+  };
 
-  if (!name || name.length > 255) {
-    throw new Error('Nieprawidłowa nazwa miejsca.');
+  validatePayload(payload);
+
+  const response = await fetch(getPointPath(tripId), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
   }
 
+  const data = (await response.json()) as PointResponse;
+
+  return toPlaceSuggestion(data);
+}
+
+export async function updateTripPointInApi(
+  accessToken: string,
+  tripId: string,
+  pointId: string,
+  payload: UpdateTripPointPayload
+): Promise<PlaceSuggestion> {
+  const cleanPayload: UpdateTripPointPayload = {
+    ...payload,
+    name: payload.name.trim(),
+  };
+
+  validatePayload(cleanPayload);
+
   const response = await fetch(
-    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}/points`,
+    getPointPath(tripId, pointId),
     {
-      method: 'POST',
+      method: 'PUT',
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify({
-        name,
-        latitude,
-        longitude,
-      }),
+      body: JSON.stringify(cleanPayload),
     }
   );
 
@@ -138,4 +196,24 @@ export async function addTripPointInApi(
   const data = (await response.json()) as PointResponse;
 
   return toPlaceSuggestion(data);
+}
+
+export async function deleteTripPointInApi(
+  accessToken: string,
+  tripId: string,
+  pointId: string
+): Promise<void> {
+  const response = await fetch(
+    getPointPath(tripId, pointId),
+    {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
+  }
 }
