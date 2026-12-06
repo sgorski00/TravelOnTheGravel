@@ -2,10 +2,7 @@
 import { useState } from 'react';
 
 import {
-  ActivityIndicator,
-  Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -13,89 +10,42 @@ import {
 
 import { useAuth } from '@/features/auth/auth-context';
 
+import OwnProfileScreen from '@/features/profile/components/OwnProfileScreen';
+import ProfilesSearchModal from '@/features/profile/components/ProfilesSearchModal';
+
 export default function ProfileScreen() {
-  const { user, signOut } = useAuth();
-  const [isSigningOut, setIsSigningOut] = useState(false);
+  const { accessToken } = useAuth();
 
-  async function handleLogout() {
-    setIsSigningOut(true);
-
-    try {
-      await signOut();
-    } catch {
-      Alert.alert(
-        'Błąd wylogowania',
-        'Nie udało się usunąć zapisanej sesji.'
-      );
-      setIsSigningOut(false);
-    }
-  }
-
-  if (!user) {
-    return null;
-  }
+  const [isSearchOpen, setIsSearchOpen] =
+    useState(false);
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-    >
-      <Text style={styles.title}>Mój profil</Text>
+    <View style={styles.container}>
+      <OwnProfileScreen />
 
-      <Text style={styles.subtitle}>
-        Dane pobrane z TravelOnTheGravel API.
-      </Text>
+      {accessToken ? (
+        <View style={styles.searchFooter}>
+          <Pressable
+            style={styles.searchButton}
+            onPress={() => setIsSearchOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Wyszukaj profile użytkowników"
+          >
+            <Text style={styles.searchButtonText}>
+              ⌕ Znajdź innych użytkowników
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
-      <View style={styles.card}>
-        <Text style={styles.label}>
-          Nazwa użytkownika
-        </Text>
-        <Text style={styles.value}>
-          {user.username}
-        </Text>
-
-        <View style={styles.divider} />
-
-        <Text style={styles.label}>
-          Adres e-mail
-        </Text>
-        <Text style={styles.value}>
-          {user.email}
-        </Text>
-
-        <View style={styles.divider} />
-
-        <Text style={styles.label}>
-          Identyfikator konta
-        </Text>
-        <Text style={styles.value}>
-          {user.id}
-        </Text>
-
-        <View style={styles.divider} />
-
-        <Text style={styles.label}>
-          Widoczność profilu
-        </Text>
-        <Text style={styles.value}>
-          {user.isPublic ? 'Publiczny' : 'Prywatny'}
-        </Text>
-      </View>
-
-      <Pressable
-        style={styles.logoutButton}
-        disabled={isSigningOut}
-        onPress={() => void handleLogout()}
-      >
-        {isSigningOut ? (
-          <ActivityIndicator color="#B91C1C" />
-        ) : (
-          <Text style={styles.logoutText}>
-            Wyloguj się
-          </Text>
-        )}
-      </Pressable>
-    </ScrollView>
+      {accessToken ? (
+        <ProfilesSearchModal
+          visible={isSearchOpen}
+          accessToken={accessToken}
+          onClose={() => setIsSearchOpen(false)}
+        />
+      ) : null}
+    </View>
   );
 }
 
@@ -104,53 +54,24 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
-  content: {
-    padding: 20,
-    paddingBottom: 50,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#64748B',
-    marginBottom: 24,
-  },
-  card: {
+  searchFooter: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 24,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
   },
-  label: {
-    fontSize: 12,
-    color: '#64748B',
-    marginBottom: 5,
-  },
-  value: {
-    fontSize: 16,
-    color: '#0F172A',
-    fontWeight: '600',
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#E2E8F0',
-    marginVertical: 16,
-  },
-  logoutButton: {
+  searchButton: {
+    backgroundColor: '#EFF6FF',
+    paddingVertical: 14,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    backgroundColor: '#FEF2F2',
-    padding: 16,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  logoutText: {
-    fontSize: 15,
+  searchButtonText: {
+    color: '#1D4ED8',
+    fontSize: 14,
     fontWeight: '700',
-    color: '#B91C1C',
   },
 });
