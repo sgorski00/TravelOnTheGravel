@@ -14,6 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Trip } from '../mock-trips';
 import type { PlaceSuggestion } from '../places-service';
+import type { TripSegment } from '../points-api';
+
+type MoveDirection = 'up' | 'down';
 
 type TripDetailsProps = {
   trip: Trip;
@@ -22,9 +25,16 @@ type TripDetailsProps = {
   onEdit: () => void;
   onDelete: (tripId: string) => Promise<void>;
   points: PlaceSuggestion[];
+  segments?: TripSegment[];
   onAddPoint: () => void;
   onEditPoint?: (point: PlaceSuggestion) => void;
   onDeletePoint?: (pointId: string) => Promise<void>;
+  onMovePoint?: (
+    pointId: string,
+    direction: MoveDirection
+  ) => Promise<void>;
+  isReordering?: boolean;
+  reorderError?: string | null;
 };
 
 function formatDate(date: string): string {
@@ -39,6 +49,23 @@ function formatDate(date: string): string {
   return `${day}.${month}.${year}`;
 }
 
+function getTransportLabel(
+  transportType: TripSegment['transportType']
+): string {
+  switch (transportType) {
+    case 'CAR':
+      return 'Samochód';
+    case 'PLANE':
+      return 'Samolot';
+    case 'TRAIN':
+      return 'Pociąg';
+    case 'OTHER':
+      return 'Inny';
+    default:
+      return 'Nieznany';
+  }
+}
+
 export default function TripDetails({
   trip,
   canManage = false,
@@ -46,9 +73,13 @@ export default function TripDetails({
   onEdit,
   onDelete,
   points,
+  segments = [],
   onAddPoint,
   onEditPoint,
   onDeletePoint,
+  onMovePoint,
+  isReordering = false,
+  reorderError = null,
 }: TripDetailsProps) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -65,8 +96,27 @@ export default function TripDetails({
   const [deletePointError, setDeletePointError] =
     useState<string | null>(null);
 
+  const pointNames = new Map(
+    points.map((point) => [
+      String(point.id),
+      point.name,
+    ])
+  );
+
+  const orderedSegments = [...segments].sort((a, b) => {
+    const aIndex = points.findIndex(
+      (point) => String(point.id) === String(a.fromPointId)
+    );
+
+    const bIndex = points.findIndex(
+      (point) => String(point.id) === String(b.fromPointId)
+    );
+
+    return aIndex - bIndex;
+  });
+
   function openDeleteConfirmation() {
-    if (!canManage) {
+    if (!canManage || isReordering) {
       return;
     }
 
@@ -107,7 +157,7 @@ export default function TripDetails({
   function openPointDeleteConfirmation(
     point: PlaceSuggestion
   ) {
-    if (!canManage || !onDeletePoint) {
+    if (!canManage || !onDeletePoint || isReordering) {
       return;
     }
 
@@ -139,7 +189,6 @@ export default function TripDetails({
 
     try {
       await onDeletePoint(String(pointPendingDelete.id));
-
       setPointPendingDelete(null);
     } catch (err) {
       setDeletePointError(
@@ -160,6 +209,7 @@ export default function TripDetails({
       <View style={styles.header}>
         <Pressable
           onPress={onBack}
+          disabled={isReordering}
           accessibilityRole="button"
           accessibilityLabel="Wróć do listy podróży"
           hitSlop={12}
@@ -178,6 +228,7 @@ export default function TripDetails({
             <Pressable
               style={styles.editButton}
               onPress={onEdit}
+              disabled={isReordering}
               accessibilityRole="button"
               accessibilityLabel="Edytuj podróż"
             >
@@ -290,12 +341,71 @@ export default function TripDetails({
                   </Text>
 
                   {canManage &&
+                    onMovePoint &&
+                    points.length > 1 && (
+                      <View style={styles.moveRow}>
+                        <Pressable
+                          style={[
+                            styles.moveButton,
+                            (index === 0 || isReordering) &&
+                              styles.disabledButton,
+                          ]}
+                          onPress={() =>
+                            void onMovePoint(
+                              String(point.id),
+                              'up'
+                            )
+                          }
+                          disabled={
+                            index === 0 || isReordering
+                          }
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            `Przesuń ${point.name} w górę`
+                          }
+                        >
+                          <Text style={styles.moveButtonText}>
+                            ↑ W górę
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          style={[
+                            styles.moveButton,
+                            (index === points.length - 1 ||
+                              isReordering) &&
+                              styles.disabledButton,
+                          ]}
+                          onPress={() =>
+                            void onMovePoint(
+                              String(point.id),
+                              'down'
+                            )
+                          }
+                          disabled={
+                            index === points.length - 1 ||
+                            isReordering
+                          }
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            `Przesuń ${point.name} w dół`
+                          }
+                        >
+                          <Text style={styles.moveButtonText}>
+                            ↓ W dół
+                          </Text>
+                        </Pressable>
+                      </View>
+                    )}
+
+                  {canManage &&
                     onEditPoint &&
                     onDeletePoint && (
                       <View style={styles.pointActions}>
                         <Pressable
                           style={styles.pointEditButton}
                           onPress={() => onEditPoint(point)}
+                          disabled={isReordering}
                           accessibilityRole="button"
                           accessibilityLabel={
                             `Edytuj punkt ${point.name}`
@@ -311,6 +421,7 @@ export default function TripDetails({
                           onPress={() =>
                             openPointDeleteConfirmation(point)
                           }
+                          disabled={isReordering}
                           accessibilityRole="button"
                           accessibilityLabel={
                             `Usuń punkt ${point.name}`
@@ -328,10 +439,32 @@ export default function TripDetails({
           )}
         </View>
 
+        {isReordering && (
+          <View style={styles.savingRow}>
+            <ActivityIndicator color="#2563EB" />
+
+            <Text style={styles.savingText}>
+              Zapisywanie kolejności punktów...
+            </Text>
+          </View>
+        )}
+
+        {reorderError && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>
+              {reorderError}
+            </Text>
+          </View>
+        )}
+
         {canManage && (
           <Pressable
-            style={styles.addPointButton}
+            style={[
+              styles.addPointButton,
+              isReordering && styles.disabledButton,
+            ]}
             onPress={onAddPoint}
+            disabled={isReordering}
             accessibilityRole="button"
             accessibilityLabel="Dodaj punkt podróży"
           >
@@ -342,14 +475,63 @@ export default function TripDetails({
         )}
 
         <Text style={styles.pointsHint}>
-          Punkty podróży są zapisywane w bazie danych.
+          Punkty i ich kolejność są zapisywane w bazie danych.
         </Text>
+
+        <Text style={styles.sectionTitle}>
+          Odcinki podróży ({orderedSegments.length})
+        </Text>
+
+        <View style={styles.card}>
+          {orderedSegments.length === 0 ? (
+            <Text style={styles.emptyDescription}>
+              Brak dostępnych odcinków podróży.
+            </Text>
+          ) : (
+            orderedSegments.map((segment, index) => (
+              <View
+                key={segment.id}
+                style={[
+                  styles.segmentRow,
+                  index > 0 && styles.pointRowBorder,
+                ]}
+              >
+                <Text style={styles.segmentTitle}>
+                  {pointNames.get(
+                    String(segment.fromPointId)
+                  ) ?? 'Nieznany punkt'}
+                  {' → '}
+                  {pointNames.get(
+                    String(segment.toPointId)
+                  ) ?? 'Nieznany punkt'}
+                </Text>
+
+                <Text style={styles.segmentDetails}>
+                  {getTransportLabel(segment.transportType)}
+                  {' • '}
+                  {(segment.distanceMeters / 1000).toFixed(1)}
+                  {' km'}
+                </Text>
+
+                {segment.isFallback && (
+                  <Text style={styles.fallbackText}>
+                    Trasa przybliżona
+                  </Text>
+                )}
+              </View>
+            ))
+          )}
+        </View>
 
         {canManage && (
           <>
             <Pressable
-              style={styles.deleteButton}
+              style={[
+                styles.deleteButton,
+                isReordering && styles.disabledButton,
+              ]}
               onPress={openDeleteConfirmation}
+              disabled={isReordering}
               accessibilityRole="button"
               accessibilityLabel="Usuń podróż"
             >
@@ -600,7 +782,6 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontSize: 14,
     lineHeight: 22,
-    marginTop: 10,
   },
   pointRow: {
     flexDirection: 'row',
@@ -640,10 +821,28 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 4,
   },
+  moveRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  moveButton: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 8,
+    minWidth: 85,
+    alignItems: 'center',
+  },
+  moveButtonText: {
+    color: '#334155',
+    fontWeight: '700',
+    fontSize: 13,
+  },
   pointActions: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 12,
+    marginTop: 10,
   },
   pointEditButton: {
     borderRadius: 8,
@@ -666,6 +865,37 @@ const styles = StyleSheet.create({
     color: '#B91C1C',
     fontWeight: '600',
     fontSize: 13,
+  },
+  savingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 18,
+    paddingHorizontal: 6,
+  },
+  savingText: {
+    color: '#2563EB',
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+  },
+  segmentRow: {
+    paddingVertical: 10,
+  },
+  segmentTitle: {
+    color: '#0F172A',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  segmentDetails: {
+    color: '#64748B',
+    fontSize: 13,
+    marginTop: 6,
+  },
+  fallbackText: {
+    color: '#B45309',
+    fontSize: 12,
+    marginTop: 5,
   },
   addPointButton: {
     backgroundColor: '#2563EB',
@@ -769,13 +999,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   disabledButton: {
-    opacity: 0.5,
+    opacity: 0.45,
   },
   errorBox: {
     backgroundColor: '#FEF2F2',
     padding: 12,
     borderRadius: 10,
-    marginTop: 14,
+    marginBottom: 18,
   },
   errorText: {
     color: '#B91C1C',

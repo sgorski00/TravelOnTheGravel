@@ -8,6 +8,15 @@ export type UpdateTripPointPayload = {
   longitude: number;
 };
 
+export type TripSegment = {
+  id: number;
+  fromPointId: number;
+  toPointId: number;
+  transportType: 'CAR' | 'PLANE' | 'TRAIN' | 'OTHER';
+  distanceMeters: number;
+  isFallback: boolean;
+};
+
 type PointResponse = {
   id: number;
   name: string;
@@ -27,6 +36,18 @@ function getApiBaseUrl(): string {
   }
 
   return baseUrl;
+}
+
+function getPointPath(
+  tripId: string,
+  pointId?: string
+): string {
+  const basePath =
+    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}/points`;
+
+  return pointId
+    ? `${basePath}/${encodeURIComponent(pointId)}`
+    : basePath;
 }
 
 function toPlaceSuggestion(
@@ -53,10 +74,23 @@ function toPlaceSuggestion(
   } as PlaceSuggestion;
 }
 
+function mapPoints(data: PointResponse[]): PlaceSuggestion[] {
+  if (!Array.isArray(data)) {
+    throw new Error('Nieprawidłowa lista punktów z API.');
+  }
+
+  return [...data]
+    .sort((a, b) => a.position - b.position)
+    .map(toPlaceSuggestion);
+}
+
 function validatePayload(
   payload: UpdateTripPointPayload
 ): void {
-  if (!payload.name.trim() || payload.name.length > 255) {
+  if (
+    !payload.name.trim() ||
+    payload.name.trim().length > 255
+  ) {
     throw new Error('Nieprawidłowa nazwa punktu.');
   }
 
@@ -70,18 +104,6 @@ function validatePayload(
   ) {
     throw new Error('Nieprawidłowe współrzędne punktu.');
   }
-}
-
-function getPointPath(
-  tripId: string,
-  pointId?: string
-): string {
-  const basePath =
-    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}/points`;
-
-  return pointId
-    ? `${basePath}/${encodeURIComponent(pointId)}`
-    : basePath;
 }
 
 export async function fetchTripPointsFromApi(
@@ -102,13 +124,35 @@ export async function fetchTripPointsFromApi(
 
   const data = (await response.json()) as PointResponse[];
 
-  if (!Array.isArray(data)) {
-    throw new Error('Nieprawidłowa lista punktów z API.');
+  return mapPoints(data);
+}
+
+export async function fetchTripSegmentsFromApi(
+  accessToken: string,
+  tripId: string
+): Promise<TripSegment[]> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}/segments`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
   }
 
-  return [...data]
-    .sort((a, b) => a.position - b.position)
-    .map(toPlaceSuggestion);
+  const data = (await response.json()) as TripSegment[];
+
+  if (!Array.isArray(data)) {
+    throw new Error('Nieprawidłowa lista odcinków z API.');
+  }
+
+  return data;
 }
 
 export async function addTripPointInApi(
@@ -216,4 +260,46 @@ export async function deleteTripPointInApi(
   if (!response.ok) {
     throw new ApiHttpError(response.status);
   }
+}
+
+export async function reorderTripPointsInApi(
+  accessToken: string,
+  tripId: string,
+  pointIds: string[]
+): Promise<PlaceSuggestion[]> {
+  const ids = pointIds.map((id) => Number(id));
+
+  if (
+    ids.some(
+      (id) => !Number.isSafeInteger(id) || id <= 0
+    ) ||
+    new Set(ids).size !== ids.length
+  ) {
+    throw new Error(
+      'Nieprawidłowa lista identyfikatorów punktów.'
+    );
+  }
+
+  const response = await fetch(
+    `${getPointPath(tripId)}/reorder`,
+    {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        pointIds: ids,
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
+  }
+
+  const data = (await response.json()) as PointResponse[];
+
+  return mapPoints(data);
 }

@@ -35,7 +35,10 @@ import {
   addTripPointInApi,
   deleteTripPointInApi,
   fetchTripPointsFromApi,
+  fetchTripSegmentsFromApi,
+  reorderTripPointsInApi,
   updateTripPointInApi,
+  type TripSegment,
   type UpdateTripPointPayload,
 } from '@/features/trips/points-api';
 
@@ -59,6 +62,8 @@ type ActiveModal =
       pointId: string;
     }
   | null;
+
+type MoveDirection = 'up' | 'down';
 
 function sortTrips(trips: Trip[]): Trip[] {
   return [...trips].sort((a, b) =>
@@ -102,14 +107,22 @@ export default function TripsScreen() {
     Record<string, PlaceSuggestion[]>
   >({});
 
+  const [tripSegmentsById, setTripSegmentsById] = useState<
+    Record<string, TripSegment[]>
+  >({});
+
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingDetails, setIsLoadingDetails] =
     useState(false);
   const [isPreparingEdit, setIsPreparingEdit] =
     useState(false);
+  const [isReordering, setIsReordering] =
+    useState(false);
 
   const [error, setError] = useState<string | null>(null);
   const [detailsError, setDetailsError] =
+    useState<string | null>(null);
+  const [reorderError, setReorderError] =
     useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -164,6 +177,7 @@ export default function TripsScreen() {
 
       setTrips(sortTrips(data));
       setTripPointsById({});
+      setTripSegmentsById({});
     } catch (err) {
       if (requestId !== requestIdRef.current) {
         return;
@@ -171,6 +185,7 @@ export default function TripsScreen() {
 
       setTrips([]);
       setTripPointsById({});
+      setTripSegmentsById({});
       setActiveModal(null);
 
       setError(getApiErrorMessage(err));
@@ -195,11 +210,11 @@ export default function TripsScreen() {
     }
 
     let cancelled = false;
-
     const tripId = detailsTripId;
 
     setIsLoadingDetails(true);
     setDetailsError(null);
+    setReorderError(null);
 
     async function loadDetails() {
       if (!accessToken) {
@@ -208,10 +223,12 @@ export default function TripsScreen() {
         );
       }
 
-      const [fullTrip, points] = await Promise.all([
-        fetchTripDetailsFromApi(accessToken, tripId),
-        fetchTripPointsFromApi(accessToken, tripId),
-      ]);
+      const [fullTrip, points, segments] =
+        await Promise.all([
+          fetchTripDetailsFromApi(accessToken, tripId),
+          fetchTripPointsFromApi(accessToken, tripId),
+          fetchTripSegmentsFromApi(accessToken, tripId),
+        ]);
 
       if (cancelled) {
         return;
@@ -227,15 +244,18 @@ export default function TripsScreen() {
         ...current,
         [tripId]: points,
       }));
+
+      setTripSegmentsById((current) => ({
+        ...current,
+        [tripId]: segments,
+      }));
     }
 
     void loadDetails()
       .catch((err: unknown) => {
-        if (cancelled) {
-          return;
+        if (!cancelled) {
+          setDetailsError(getApiErrorMessage(err));
         }
-
-        setDetailsError(getApiErrorMessage(err));
       })
       .finally(() => {
         if (!cancelled) {
@@ -256,6 +276,7 @@ export default function TripsScreen() {
   function openTripDetails(trip: Trip) {
     setIsLoadingDetails(true);
     setDetailsError(null);
+    setReorderError(null);
 
     setActiveModal({
       type: 'details',
@@ -264,7 +285,7 @@ export default function TripsScreen() {
   }
 
   async function openEditForm(tripId: string) {
-    if (isPreparingEdit) {
+    if (isPreparingEdit || isReordering) {
       return;
     }
 
@@ -305,6 +326,10 @@ export default function TripsScreen() {
   }
 
   function openAddPointForm(tripId: string) {
+    if (isReordering) {
+      return;
+    }
+
     setActiveModal({
       type: 'add-point',
       tripId,
@@ -312,7 +337,10 @@ export default function TripsScreen() {
   }
 
   function openEditPointForm(point: PlaceSuggestion) {
-    if (activeModal?.type !== 'details') {
+    if (
+      activeModal?.type !== 'details' ||
+      isReordering
+    ) {
       return;
     }
 
@@ -324,7 +352,7 @@ export default function TripsScreen() {
   }
 
   function closeModal() {
-    if (isPreparingEdit) {
+    if (isPreparingEdit || isReordering) {
       return;
     }
 
@@ -334,6 +362,7 @@ export default function TripsScreen() {
   function goBackToDetails(tripId: string) {
     setIsLoadingDetails(true);
     setDetailsError(null);
+    setReorderError(null);
 
     setActiveModal({
       type: 'details',
@@ -342,7 +371,7 @@ export default function TripsScreen() {
   }
 
   function handleModalBack() {
-    if (isPreparingEdit) {
+    if (isPreparingEdit || isReordering) {
       return;
     }
 
@@ -413,7 +442,9 @@ export default function TripsScreen() {
       setTrips((currentTrips) =>
         sortTrips(
           currentTrips.map((trip) =>
-            trip.id === tripId ? updatedTrip : trip
+            trip.id === tripId
+              ? updatedTrip
+              : trip
           )
         )
       );
@@ -523,9 +554,7 @@ export default function TripsScreen() {
     pointId: string
   ) {
     if (activeModal?.type !== 'details') {
-      throw new Error(
-        'Nie wybrano podróży.'
-      );
+      throw new Error('Nie wybrano podróży.');
     }
 
     if (!accessToken) {
@@ -573,6 +602,93 @@ export default function TripsScreen() {
     }
   }
 
+  async function handleMoveTripPoint(
+    pointId: string,
+    direction: MoveDirection
+  ) {
+    if (
+      activeModal?.type !== 'details' ||
+      isReordering ||
+      !accessToken
+    ) {
+      return;
+    }
+
+    const tripId = activeModal.tripId;
+    const points = tripPointsById[tripId] ?? [];
+
+    const currentIndex = points.findIndex(
+      (point) => String(point.id) === pointId
+    );
+
+    const nextIndex =
+      currentIndex + (direction === 'up' ? -1 : 1);
+
+    if (
+      currentIndex < 0 ||
+      nextIndex < 0 ||
+      nextIndex >= points.length
+    ) {
+      return;
+    }
+
+    const reordered = [...points];
+
+    [reordered[currentIndex], reordered[nextIndex]] = [
+      reordered[nextIndex],
+      reordered[currentIndex],
+    ];
+
+    setIsReordering(true);
+    setReorderError(null);
+
+    try {
+      const savedPoints = await reorderTripPointsInApi(
+        accessToken,
+        tripId,
+        reordered.map((point) => String(point.id))
+      );
+
+      setTripPointsById((current) => ({
+        ...current,
+        [tripId]: savedPoints,
+      }));
+
+      try {
+        const [freshPoints, freshSegments] =
+          await Promise.all([
+            fetchTripPointsFromApi(accessToken, tripId),
+            fetchTripSegmentsFromApi(accessToken, tripId),
+          ]);
+
+        setTripPointsById((current) => ({
+          ...current,
+          [tripId]: freshPoints,
+        }));
+
+        setTripSegmentsById((current) => ({
+          ...current,
+          [tripId]: freshSegments,
+        }));
+      } catch {
+        setTripSegmentsById((current) => ({
+          ...current,
+          [tripId]: [],
+        }));
+
+        setReorderError(
+          'Kolejność została zapisana, ale nie udało się odświeżyć odcinków. Otwórz podróż ponownie.'
+        );
+      }
+    } catch (err) {
+      setReorderError(
+        `Nie udało się zapisać kolejności. ${getApiErrorMessage(err)}`
+      );
+    } finally {
+      setIsReordering(false);
+    }
+  }
+
   async function handleDeleteTrip(tripId: string) {
     if (
       activeModal?.type !== 'details' ||
@@ -609,6 +725,12 @@ export default function TripsScreen() {
       );
 
       setTripPointsById((current) => {
+        const next = { ...current };
+        delete next[tripId];
+        return next;
+      });
+
+      setTripSegmentsById((current) => {
         const next = { ...current };
         delete next[tripId];
         return next;
@@ -750,7 +872,7 @@ export default function TripsScreen() {
               />
 
               <Text style={styles.message}>
-                Pobieranie szczegółów i punktów podróży...
+                Pobieranie szczegółów podróży...
               </Text>
             </SafeAreaView>
           ) : detailsError ? (
@@ -797,11 +919,17 @@ export default function TripsScreen() {
               points={
                 tripPointsById[activeTrip.id] ?? []
               }
+              segments={
+                tripSegmentsById[activeTrip.id] ?? []
+              }
               onAddPoint={() =>
                 openAddPointForm(activeTrip.id)
               }
               onEditPoint={openEditPointForm}
               onDeletePoint={handleDeleteTripPoint}
+              onMovePoint={handleMoveTripPoint}
+              isReordering={isReordering}
+              reorderError={reorderError}
             />
           )
         ) : null}
