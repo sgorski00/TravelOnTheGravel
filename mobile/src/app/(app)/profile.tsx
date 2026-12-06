@@ -9,11 +9,15 @@ import {
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -26,12 +30,18 @@ import {
 
 import { useAuth } from '@/features/auth/auth-context';
 
-type Profile = Awaited<ReturnType<typeof getMyProfile>>;
+import {
+  updateMyProfile,
+  type ProfileData,
+  type UpdateProfilePayload,
+} from '@/features/profile/profile-api';
 
 type ProfileEntry = {
   token: string;
-  data: Profile;
+  data: ProfileData;
 };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiHttpError) {
@@ -39,7 +49,7 @@ function getErrorMessage(error: unknown): string {
       case 401:
         return 'Sesja wygasła. Zaloguj się ponownie.';
       case 403:
-        return 'Nie masz uprawnień do wyświetlenia profilu.';
+        return 'Nie masz uprawnień do tej operacji.';
       case 404:
         return 'Nie znaleziono profilu użytkownika.';
       default:
@@ -53,7 +63,7 @@ function getErrorMessage(error: unknown): string {
 
   return error instanceof Error
     ? error.message
-    : 'Nie udało się pobrać profilu.';
+    : 'Wystąpił nieznany błąd.';
 }
 
 export default function ProfileScreen() {
@@ -72,15 +82,43 @@ export default function ProfileScreen() {
   const [isSigningOut, setIsSigningOut] =
     useState(false);
 
+  const [isEditing, setIsEditing] =
+    useState(false);
+
+  const [isSaving, setIsSaving] =
+    useState(false);
+
+  const [draftUsername, setDraftUsername] =
+    useState('');
+
+  const [draftEmail, setDraftEmail] =
+    useState('');
+
   const [error, setError] =
+    useState<string | null>(null);
+
+  const [saveError, setSaveError] =
+    useState<string | null>(null);
+
+  const [notice, setNotice] =
     useState<string | null>(null);
 
   const requestIdRef = useRef(0);
 
   const profile =
-    accessToken && profileEntry?.token === accessToken
+    accessToken &&
+    profileEntry?.token === accessToken
       ? profileEntry.data
       : null;
+
+  const cleanUsername = draftUsername.trim();
+  const cleanEmail = draftEmail.trim();
+
+  const hasChanges = Boolean(
+    profile &&
+    (cleanUsername !== profile.username ||
+      cleanEmail !== profile.email)
+  );
 
   const loadProfile = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -110,8 +148,8 @@ export default function ProfileScreen() {
         return;
       }
 
-      setProfileEntry(null);
       setError(getErrorMessage(err));
+      setProfileEntry(null);
     } finally {
       if (requestId === requestIdRef.current) {
         setIsProfileLoading(false);
@@ -127,6 +165,111 @@ export default function ProfileScreen() {
     };
   }, [loadProfile]);
 
+  useEffect(() => {
+    setIsEditing(false);
+    setSaveError(null);
+    setNotice(null);
+  }, [accessToken]);
+
+  function openEditForm() {
+    if (!profile || isProfileLoading) {
+      return;
+    }
+
+    setDraftUsername(profile.username);
+    setDraftEmail(profile.email);
+    setSaveError(null);
+    setNotice(null);
+    setIsEditing(true);
+  }
+
+  function closeEditForm() {
+    if (isSaving) {
+      return;
+    }
+
+    setIsEditing(false);
+    setSaveError(null);
+  }
+
+  async function handleSaveProfile() {
+    if (isSaving || !profile || !accessToken) {
+      return;
+    }
+
+    setSaveError(null);
+
+    if (!cleanUsername) {
+      setSaveError('Nazwa użytkownika jest wymagana.');
+      return;
+    }
+
+    if (cleanUsername.length > 50) {
+      setSaveError(
+        'Nazwa użytkownika może mieć maksymalnie 50 znaków.'
+      );
+      return;
+    }
+
+    if (!cleanEmail) {
+      setSaveError('Adres e-mail jest wymagany.');
+      return;
+    }
+
+    if (
+      cleanEmail.length > 255 ||
+      !EMAIL_PATTERN.test(cleanEmail)
+    ) {
+      setSaveError(
+        'Podaj poprawny adres e-mail.'
+      );
+      return;
+    }
+
+    const payload: UpdateProfilePayload = {};
+
+    if (cleanUsername !== profile.username) {
+      payload.username = cleanUsername;
+    }
+
+    if (cleanEmail !== profile.email) {
+      payload.email = cleanEmail;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      setIsEditing(false);
+      return;
+    }
+
+    setIsSaving(true);
+
+    try {
+      const updatedProfile = await updateMyProfile(
+        accessToken,
+        payload
+      );
+
+      requestIdRef.current += 1;
+
+      setProfileEntry({
+        token: accessToken,
+        data: updatedProfile,
+      });
+
+      setError(null);
+      setIsProfileLoading(false);
+      setIsEditing(false);
+
+      setNotice(
+        'Dane profilu zostały zapisane pomyślnie.'
+      );
+    } catch (err) {
+      setSaveError(getErrorMessage(err));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   async function handleLogout() {
     if (isSigningOut) {
       return;
@@ -138,7 +281,9 @@ export default function ProfileScreen() {
       await signOut();
 
       setProfileEntry(null);
+      setIsEditing(false);
       setError(null);
+      setNotice(null);
     } catch {
       Alert.alert(
         'Błąd wylogowania',
@@ -226,6 +371,14 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
+        {notice && (
+          <View style={styles.successBox}>
+            <Text style={styles.successText}>
+              {notice}
+            </Text>
+          </View>
+        )}
+
         {isProfileLoading ? (
           <View style={styles.center}>
             <ActivityIndicator
@@ -263,7 +416,7 @@ export default function ProfileScreen() {
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>
                   {profile.username
-                    ?.slice(0, 1)
+                    .slice(0, 1)
                     .toUpperCase() || 'U'}
                 </Text>
               </View>
@@ -299,9 +452,22 @@ export default function ProfileScreen() {
               </View>
             </View>
 
-            <Text style={styles.sectionTitle}>
-              Dane użytkownika
-            </Text>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>
+                Dane użytkownika
+              </Text>
+
+              <Pressable
+                style={styles.editButton}
+                onPress={openEditForm}
+                accessibilityRole="button"
+                accessibilityLabel="Edytuj dane profilu"
+              >
+                <Text style={styles.editButtonText}>
+                  Edytuj dane
+                </Text>
+              </Pressable>
+            </View>
 
             <View style={styles.card}>
               <Text style={styles.label}>
@@ -391,11 +557,147 @@ export default function ProfileScreen() {
           )}
         </Pressable>
       </ScrollView>
+
+      <Modal
+        visible={isEditing}
+        animationType="slide"
+        onRequestClose={closeEditForm}
+      >
+        <SafeAreaView
+          style={styles.container}
+          edges={['top', 'bottom', 'left', 'right']}
+        >
+          <KeyboardAvoidingView
+            style={styles.flex}
+            behavior={
+              Platform.OS === 'ios'
+                ? 'padding'
+                : undefined
+            }
+          >
+            <ScrollView
+              contentContainerStyle={styles.formContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <Pressable
+                onPress={closeEditForm}
+                disabled={isSaving}
+                accessibilityRole="button"
+              >
+                <Text style={styles.backButton}>
+                  ← Wróć do profilu
+                </Text>
+              </Pressable>
+
+              <Text style={styles.formTitle}>
+                Edycja danych profilu
+              </Text>
+
+              <Text style={styles.formSubtitle}>
+                Zmień nazwę użytkownika lub adres e-mail.
+              </Text>
+
+              <Text style={styles.formLabel}>
+                Nazwa użytkownika
+              </Text>
+
+              <TextInput
+                style={styles.input}
+                value={draftUsername}
+                onChangeText={(value) => {
+                  setDraftUsername(value);
+                  setSaveError(null);
+                }}
+                placeholder="Nazwa użytkownika"
+                placeholderTextColor="#94A3B8"
+                maxLength={50}
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!isSaving}
+                accessibilityLabel="Nazwa użytkownika"
+              />
+
+              <Text style={styles.fieldHint}>
+                Maksymalnie 50 znaków.
+              </Text>
+
+              <Text style={styles.formLabel}>
+                Adres e-mail
+              </Text>
+
+              <TextInput
+                style={styles.input}
+                value={draftEmail}
+                onChangeText={(value) => {
+                  setDraftEmail(value);
+                  setSaveError(null);
+                }}
+                placeholder="Adres e-mail"
+                placeholderTextColor="#94A3B8"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                maxLength={255}
+                editable={!isSaving}
+                accessibilityLabel="Adres e-mail"
+              />
+
+              <Text style={styles.fieldHint}>
+                Podaj prawidłowy adres e-mail.
+              </Text>
+
+              {saveError && (
+                <View style={styles.errorCard}>
+                  <Text style={styles.errorText}>
+                    {saveError}
+                  </Text>
+                </View>
+              )}
+
+              <Pressable
+                style={[
+                  styles.saveButton,
+                  (!hasChanges || isSaving) &&
+                    styles.disabledButton,
+                ]}
+                disabled={!hasChanges || isSaving}
+                onPress={() => void handleSaveProfile()}
+                accessibilityRole="button"
+                accessibilityLabel="Zapisz zmiany profilu"
+              >
+                {isSaving ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveButtonText}>
+                    Zapisz zmiany
+                  </Text>
+                )}
+              </Pressable>
+
+              <Pressable
+                style={styles.cancelButton}
+                onPress={closeEditForm}
+                disabled={isSaving}
+                accessibilityRole="button"
+              >
+                <Text style={styles.cancelButtonText}>
+                  Anuluj
+                </Text>
+              </Pressable>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -493,11 +795,29 @@ const styles = StyleSheet.create({
   privateText: {
     color: '#475569',
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 12,
+  },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
     color: '#0F172A',
-    marginBottom: 12,
+    flexShrink: 1,
+  },
+  editButton: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  editButtonText: {
+    color: '#1D4ED8',
+    fontSize: 13,
+    fontWeight: '700',
   },
   card: {
     backgroundColor: '#FFFFFF',
@@ -603,5 +923,84 @@ const styles = StyleSheet.create({
   },
   disabledButton: {
     opacity: 0.5,
+  },
+  successBox: {
+    backgroundColor: '#ECFDF5',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 20,
+  },
+  successText: {
+    color: '#047857',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  formContent: {
+    padding: 20,
+    paddingBottom: 48,
+    flexGrow: 1,
+  },
+  backButton: {
+    color: '#2563EB',
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 24,
+  },
+  formTitle: {
+    fontSize: 26,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  formSubtitle: {
+    fontSize: 14,
+    color: '#64748B',
+    lineHeight: 21,
+    marginTop: 10,
+    marginBottom: 28,
+  },
+  formLabel: {
+    color: '#334155',
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 9,
+  },
+  input: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 15,
+    paddingVertical: 14,
+    fontSize: 15,
+    color: '#0F172A',
+  },
+  fieldHint: {
+    color: '#64748B',
+    fontSize: 12,
+    marginTop: 8,
+    marginBottom: 24,
+  },
+  saveButton: {
+    backgroundColor: '#2563EB',
+    borderRadius: 12,
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  saveButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  cancelButton: {
+    padding: 16,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  cancelButtonText: {
+    color: '#475569',
+    fontWeight: '600',
+    fontSize: 15,
   },
 });
