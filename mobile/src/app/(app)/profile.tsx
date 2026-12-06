@@ -30,6 +30,8 @@ import {
 
 import { useAuth } from '@/features/auth/auth-context';
 
+import ChangePasswordForm from '@/features/profile/components/ChangePasswordForm';
+
 import {
   updateMyProfile,
   type ProfileData,
@@ -83,6 +85,9 @@ export default function ProfileScreen() {
     useState(false);
 
   const [isEditing, setIsEditing] =
+    useState(false);
+
+  const [isChangingPassword, setIsChangingPassword] =
     useState(false);
 
   const [isSaving, setIsSaving] =
@@ -167,6 +172,7 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     setIsEditing(false);
+    setIsChangingPassword(false);
     setSaveError(null);
     setNotice(null);
   }, [accessToken]);
@@ -190,6 +196,35 @@ export default function ProfileScreen() {
 
     setIsEditing(false);
     setSaveError(null);
+  }
+
+  function openPasswordForm() {
+    if (!profile || isProfileLoading) {
+      return;
+    }
+
+    setNotice(null);
+    setIsChangingPassword(true);
+  }
+
+  function closePasswordForm() {
+    setIsChangingPassword(false);
+  }
+
+  async function handlePasswordChanged() {
+    setIsChangingPassword(false);
+    setIsEditing(false);
+    setProfileEntry(null);
+    setNotice(null);
+
+    try {
+      await signOut();
+    } catch {
+      Alert.alert(
+        'Hasło zostało zmienione',
+        'Nie udało się dokończyć wylogowania. Spróbuj wylogować się ponownie.'
+      );
+    }
   }
 
   async function handleSaveProfile() {
@@ -220,9 +255,7 @@ export default function ProfileScreen() {
       cleanEmail.length > 255 ||
       !EMAIL_PATTERN.test(cleanEmail)
     ) {
-      setSaveError(
-        'Podaj poprawny adres e-mail.'
-      );
+      setSaveError('Podaj poprawny adres e-mail.');
       return;
     }
 
@@ -282,6 +315,7 @@ export default function ProfileScreen() {
 
       setProfileEntry(null);
       setIsEditing(false);
+      setIsChangingPassword(false);
       setError(null);
       setNotice(null);
     } catch {
@@ -515,6 +549,34 @@ export default function ProfileScreen() {
               Informacje są pobierane bezpośrednio
               z API zalogowanego użytkownika.
             </Text>
+
+            <Text style={styles.sectionTitle}>
+              Bezpieczeństwo konta
+            </Text>
+
+            <View style={styles.securityCard}>
+              <View style={styles.securityText}>
+                <Text style={styles.securityTitle}>
+                  Hasło do konta
+                </Text>
+
+                <Text style={styles.securityDescription}>
+                  Zmień hasło, podając obecne hasło
+                  oraz nowe hasło.
+                </Text>
+              </View>
+
+              <Pressable
+                style={styles.passwordButton}
+                onPress={openPasswordForm}
+                accessibilityRole="button"
+                accessibilityLabel="Zmień hasło do konta"
+              >
+                <Text style={styles.passwordButtonText}>
+                  Zmień hasło
+                </Text>
+              </Pressable>
+            </View>
           </>
         ) : (
           <View style={styles.emptyCard}>
@@ -690,6 +752,18 @@ export default function ProfileScreen() {
           </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
+
+      <Modal
+        visible={isChangingPassword}
+        animationType="slide"
+        onRequestClose={closePasswordForm}
+      >
+        <ChangePasswordForm
+          accessToken={accessToken}
+          onCancel={closePasswordForm}
+          onSuccess={() => void handlePasswordChanged()}
+        />
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -807,6 +881,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F172A',
     flexShrink: 1,
+    marginBottom: 12,
   },
   editButton: {
     backgroundColor: '#EFF6FF',
@@ -848,6 +923,39 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 19,
     marginBottom: 28,
+  },
+  securityCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 22,
+  },
+  securityText: {
+    marginBottom: 17,
+  },
+  securityTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  securityDescription: {
+    fontSize: 13,
+    color: '#64748B',
+    lineHeight: 20,
+    marginTop: 7,
+  },
+  passwordButton: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 11,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  passwordButtonText: {
+    color: '#1D4ED8',
+    fontSize: 14,
+    fontWeight: '700',
   },
   logoutButton: {
     borderRadius: 12,
