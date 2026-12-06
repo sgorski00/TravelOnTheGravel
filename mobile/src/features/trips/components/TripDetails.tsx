@@ -13,12 +13,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Trip } from '../mock-trips';
+import type { PlaceSuggestion } from '../places-service';
 
 type TripDetailsProps = {
   trip: Trip;
   onBack: () => void;
   onEdit: () => void;
   onDelete: (tripId: string) => Promise<void>;
+  points: PlaceSuggestion[];
+  onAddPoint: () => void;
 };
 
 function formatDate(date: string): string {
@@ -38,6 +41,8 @@ export default function TripDetails({
   onBack,
   onEdit,
   onDelete,
+  points,
+  onAddPoint,
 }: TripDetailsProps) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -68,7 +73,6 @@ export default function TripDetails({
     setDeleteError(null);
 
     try {
-      // Lista zostanie zmieniona dopiero po powodzeniu.
       await onDelete(trip.id);
     } catch (err) {
       setDeleteError(
@@ -181,16 +185,60 @@ export default function TripDetails({
         </Text>
 
         <View style={styles.card}>
-          <Text style={styles.emptyTitle}>
-            Punkty podróży
-          </Text>
+          {points.length === 0 ? (
+            <>
+              <Text style={styles.emptyTitle}>
+                Brak punktów podróży
+              </Text>
 
-          <Text style={styles.emptyDescription}>
-            Lista odwiedzonych miejsc i odcinków
-            zostanie dodana po integracji
-            z odpowiednimi danymi.
-          </Text>
+              <Text style={styles.emptyDescription}>
+                Dodaj pierwsze odwiedzone miejsce, aby
+                rozpocząć tworzenie trasy podróży.
+              </Text>
+            </>
+          ) : (
+            points.map((point, index) => (
+              <View
+                key={`${point.id}-${index}`}
+                style={[
+                  styles.pointRow,
+                  index > 0 && styles.pointRowBorder,
+                ]}
+              >
+                <View style={styles.pointNumber}>
+                  <Text style={styles.pointNumberText}>
+                    {index + 1}
+                  </Text>
+                </View>
+
+                <View style={styles.pointText}>
+                  <Text style={styles.pointName}>
+                    {point.name}
+                  </Text>
+
+                  <Text style={styles.pointCountry}>
+                    {point.country}
+                  </Text>
+                </View>
+              </View>
+            ))
+          )}
         </View>
+
+        <Pressable
+          style={styles.addPointButton}
+          onPress={onAddPoint}
+          accessibilityRole="button"
+          accessibilityLabel="Dodaj punkt podróży"
+        >
+          <Text style={styles.addPointButtonText}>
+            + Dodaj punkt podróży
+          </Text>
+        </Pressable>
+
+        <Text style={styles.pointsHint}>
+          Punkty są obecnie zapisywane tylko w trybie demo.
+        </Text>
 
         <Pressable
           style={styles.deleteButton}
@@ -386,6 +434,62 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     marginTop: 10,
   },
+  pointRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  pointRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    marginTop: 8,
+    paddingTop: 16,
+  },
+  pointNumber: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pointNumberText: {
+    color: '#1D4ED8',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  pointText: {
+    flex: 1,
+  },
+  pointName: {
+    color: '#0F172A',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  pointCountry: {
+    color: '#64748B',
+    fontSize: 13,
+    marginTop: 4,
+  },
+  addPointButton: {
+    backgroundColor: '#2563EB',
+    borderRadius: 12,
+    paddingVertical: 15,
+    alignItems: 'center',
+  },
+  addPointButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  pointsHint: {
+    color: '#64748B',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 10,
+    marginBottom: 24,
+  },
   deleteButton: {
     borderWidth: 1,
     borderColor: '#FCA5A5',
@@ -406,7 +510,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   confirmOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(15, 23, 42, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
