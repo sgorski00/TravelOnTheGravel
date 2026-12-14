@@ -1,4 +1,5 @@
 
+import { getApiErrorMessage } from '@/lib/api-errors';
 import { useState } from 'react';
 
 import DateTimePicker, {
@@ -302,9 +303,7 @@ export default function CreateTripForm({
       await onSubmit(payload);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Nie udało się zapisać podróży.'
+        getApiErrorMessage(err)
       );
     } finally {
       setIsSaving(false);

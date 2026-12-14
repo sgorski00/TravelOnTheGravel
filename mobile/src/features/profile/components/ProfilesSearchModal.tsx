@@ -1,4 +1,3 @@
-
 import {
   useEffect,
   useRef,
@@ -19,7 +18,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiHttpError } from '@/features/auth/auth-api';
+import { getApiErrorMessage } from '@/lib/api-errors';
 
 import {
   fetchPublicProfile,
@@ -33,31 +32,6 @@ type Props = {
   accessToken: string;
   onClose: () => void;
 };
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiHttpError) {
-    switch (error.status) {
-      case 400:
-        return 'Wpisz co najmniej 2 znaki.';
-      case 401:
-        return 'Sesja wygasła. Zaloguj się ponownie.';
-      case 403:
-        return 'Ten profil jest prywatny lub nie masz do niego dostępu.';
-      case 404:
-        return 'Nie znaleziono wybranego profilu.';
-      default:
-        return `Błąd serwera (${error.status}).`;
-    }
-  }
-
-  if (error instanceof TypeError) {
-    return 'Nie można połączyć się z serwerem.';
-  }
-
-  return error instanceof Error
-    ? error.message
-    : 'Wystąpił nieznany błąd.';
-}
 
 function formatDate(value: string | null | undefined): string {
   if (!value) {
@@ -171,7 +145,7 @@ export default function ProfilesSearchModal({
             return;
           }
 
-          setSearchError(getErrorMessage(error));
+          setSearchError(getApiErrorMessage(error));
         })
         .finally(() => {
           if (requestId === searchRequestRef.current) {
@@ -216,7 +190,7 @@ export default function ProfilesSearchModal({
           return;
         }
 
-        setProfileError(getErrorMessage(error));
+        setProfileError(getApiErrorMessage(error));
       })
       .finally(() => {
         if (requestId === profileRequestRef.current) {
@@ -279,7 +253,7 @@ export default function ProfilesSearchModal({
       setTotalElements(response.page.totalElements);
     } catch (error) {
       if (requestId === searchRequestRef.current) {
-        setSearchError(getErrorMessage(error));
+        setSearchError(getApiErrorMessage(error));
       }
     } finally {
       if (requestId === searchRequestRef.current) {
