@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -19,7 +18,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiHttpError } from '@/features/auth/auth-api';
+import { getApiErrorMessage } from '@/lib/api-errors';
 import { useAuth } from '@/features/auth/auth-context';
 
 import AddTripPointForm from '@/features/trips/components/AddTripPointForm';
@@ -69,33 +68,6 @@ function sortTrips(trips: Trip[]): Trip[] {
   return [...trips].sort((a, b) =>
     b.startDate.localeCompare(a.startDate)
   );
-}
-
-function getApiErrorMessage(error: unknown): string {
-  if (error instanceof ApiHttpError) {
-    switch (error.status) {
-      case 400:
-        return 'Niepoprawne dane. Sprawdź formularz.';
-      case 401:
-        return 'Sesja wygasła. Zaloguj się ponownie.';
-      case 403:
-        return 'Nie masz uprawnień do tej operacji.';
-      case 404:
-        return 'Nie znaleziono zasobu lub nie masz do niego dostępu.';
-      case 409:
-        return 'Wystąpił konflikt podczas zapisywania danych.';
-      default:
-        return `Błąd serwera (${error.status}).`;
-    }
-  }
-
-  if (error instanceof TypeError) {
-    return 'Nie udało się połączyć z serwerem.';
-  }
-
-  return error instanceof Error
-    ? error.message
-    : 'Wystąpił nieznany błąd.';
 }
 
 export default function TripsScreen() {
@@ -395,24 +367,20 @@ export default function TripsScreen() {
       );
     }
 
-    try {
-      const createdTrip = await createTripInApi(
-        accessToken,
-        payload
-      );
+    const createdTrip = await createTripInApi(
+      accessToken,
+      payload
+    );
 
-      setTrips((currentTrips) =>
-        sortTrips([...currentTrips, createdTrip])
-      );
+    setTrips((currentTrips) =>
+      sortTrips([...currentTrips, createdTrip])
+    );
 
-      setActiveModal(null);
+    setActiveModal(null);
 
-      setNotice(
-        `Podróż „${createdTrip.name}” została zapisana w bazie danych.`
-      );
-    } catch (err) {
-      throw new Error(getApiErrorMessage(err));
-    }
+    setNotice(
+      `Podróż „${createdTrip.name}” została zapisana w bazie danych.`
+    );
   }
 
   async function handleUpdateTrip(
@@ -432,31 +400,27 @@ export default function TripsScreen() {
 
     const tripId = activeModal.tripId;
 
-    try {
-      const updatedTrip = await updateTripInApi(
-        accessToken,
-        tripId,
-        payload
-      );
+    const updatedTrip = await updateTripInApi(
+      accessToken,
+      tripId,
+      payload
+    );
 
-      setTrips((currentTrips) =>
-        sortTrips(
-          currentTrips.map((trip) =>
-            trip.id === tripId
-              ? updatedTrip
-              : trip
-          )
+    setTrips((currentTrips) =>
+      sortTrips(
+        currentTrips.map((trip) =>
+          trip.id === tripId
+            ? updatedTrip
+            : trip
         )
-      );
+      )
+    );
 
-      setNotice(
-        `Zmiany w podróży „${updatedTrip.name}” zostały zapisane w bazie danych.`
-      );
+    setNotice(
+      `Zmiany w podróży „${updatedTrip.name}” zostały zapisane w bazie danych.`
+    );
 
-      goBackToDetails(tripId);
-    } catch (err) {
-      throw new Error(getApiErrorMessage(err));
-    }
+    goBackToDetails(tripId);
   }
 
   async function handleAddTripPoint(
@@ -482,28 +446,24 @@ export default function TripsScreen() {
       );
     }
 
-    try {
-      const savedPoint = await addTripPointInApi(
-        accessToken,
-        tripId,
-        place
-      );
+    const savedPoint = await addTripPointInApi(
+      accessToken,
+      tripId,
+      place
+    );
 
-      setTripPointsById((current) => ({
-        ...current,
-        [tripId]: [
-          ...(current[tripId] ?? []),
-          savedPoint,
-        ],
-      }));
+    setTripPointsById((current) => ({
+      ...current,
+      [tripId]: [
+        ...(current[tripId] ?? []),
+        savedPoint,
+      ],
+    }));
 
-      setNotice(
-        `Punkt „${savedPoint.name}” został zapisany w bazie danych.`
-      );
-      return savedPoint;
-    } catch (err) {
-      throw new Error(getApiErrorMessage(err));
-    }
+    setNotice(
+      `Punkt „${savedPoint.name}” został zapisany w bazie danych.`
+    );
+    return savedPoint;
   }
 
   async function handleUpdateTripPoint(
@@ -523,32 +483,28 @@ export default function TripsScreen() {
 
     const { tripId, pointId } = activeModal;
 
-    try {
-      const updatedPoint = await updateTripPointInApi(
-        accessToken,
-        tripId,
-        pointId,
-        payload
-      );
+    const updatedPoint = await updateTripPointInApi(
+      accessToken,
+      tripId,
+      pointId,
+      payload
+    );
 
-      setTripPointsById((current) => ({
-        ...current,
-        [tripId]: (current[tripId] ?? []).map(
-          (point) =>
-            String(point.id) === pointId
-              ? updatedPoint
-              : point
-        ),
-      }));
+    setTripPointsById((current) => ({
+      ...current,
+      [tripId]: (current[tripId] ?? []).map(
+        (point) =>
+          String(point.id) === pointId
+            ? updatedPoint
+            : point
+      ),
+    }));
 
-      setNotice(
-        `Punkt „${updatedPoint.name}” został zaktualizowany.`
-      );
+    setNotice(
+      `Punkt „${updatedPoint.name}” został zaktualizowany.`
+    );
 
-      goBackToDetails(tripId);
-    } catch (err) {
-      throw new Error(getApiErrorMessage(err));
-    }
+    goBackToDetails(tripId);
   }
 
   async function handleDeleteTripPoint(
@@ -577,30 +533,26 @@ export default function TripsScreen() {
       );
     }
 
-    try {
-      await deleteTripPointInApi(
-        accessToken,
-        tripId,
-        pointId
-      );
+    await deleteTripPointInApi(
+      accessToken,
+      tripId,
+      pointId
+    );
 
-      setTripPointsById((current) => ({
-        ...current,
-        [tripId]: (current[tripId] ?? []).filter(
-          (item) => String(item.id) !== pointId
-        ),
-      }));
+    setTripPointsById((current) => ({
+      ...current,
+      [tripId]: (current[tripId] ?? []).filter(
+        (item) => String(item.id) !== pointId
+      ),
+    }));
 
-      setNotice(
-        `Punkt „${point.name}” został usunięty.`
-      );
+    setNotice(
+      `Punkt „${point.name}” został usunięty.`
+    );
 
-      setDetailsReloadIndex(
-        (current) => current + 1
-      );
-    } catch (err) {
-      throw new Error(getApiErrorMessage(err));
-    }
+    setDetailsReloadIndex(
+      (current) => current + 1
+    );
   }
 
   async function handleMoveTripPoint(
@@ -716,35 +668,31 @@ export default function TripsScreen() {
       );
     }
 
-    try {
-      await deleteTripInApi(accessToken, tripId);
+    await deleteTripInApi(accessToken, tripId);
 
-      setTrips((currentTrips) =>
-        currentTrips.filter(
-          (trip) => trip.id !== tripId
-        )
-      );
+    setTrips((currentTrips) =>
+      currentTrips.filter(
+        (trip) => trip.id !== tripId
+      )
+    );
 
-      setTripPointsById((current) => {
-        const next = { ...current };
-        delete next[tripId];
-        return next;
-      });
+    setTripPointsById((current) => {
+      const next = { ...current };
+      delete next[tripId];
+      return next;
+    });
 
-      setTripSegmentsById((current) => {
-        const next = { ...current };
-        delete next[tripId];
-        return next;
-      });
+    setTripSegmentsById((current) => {
+      const next = { ...current };
+      delete next[tripId];
+      return next;
+    });
 
-      setActiveModal(null);
+    setActiveModal(null);
 
-      setNotice(
-        `Podróż „${existingTrip.name}” została usunięta z bazy danych.`
-      );
-    } catch (err) {
-      throw new Error(getApiErrorMessage(err));
-    }
+    setNotice(
+      `Podróż „${existingTrip.name}” została usunięta z bazy danych.`
+    );
   }
 
   return (

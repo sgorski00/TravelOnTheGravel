@@ -1,4 +1,5 @@
 
+import { getApiErrorMessage } from '@/lib/api-errors';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/features/auth/auth-context';
 
@@ -94,9 +95,7 @@ export default function EditTripPointForm({
         .catch((error: unknown) => {
           if (!cancelled) {
             setSearchError(
-              error instanceof Error
-                ? error.message
-                : 'Nie udało się wyszukać miejsc.'
+              getApiErrorMessage(error)
             );
           }
         })
@@ -157,9 +156,7 @@ export default function EditTripPointForm({
       });
     } catch (error) {
       setSaveError(
-        error instanceof Error
-          ? error.message
-          : 'Nie udało się zapisać punktu.'
+        getApiErrorMessage(error)
       );
     } finally {
       setIsSaving(false);

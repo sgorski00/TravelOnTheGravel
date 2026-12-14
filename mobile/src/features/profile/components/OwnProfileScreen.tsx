@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -24,10 +23,8 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import {
-  ApiHttpError,
-  getMyProfile,
-} from '@/features/auth/auth-api';
+import { getMyProfile } from '@/features/auth/auth-api';
+import { getApiErrorMessage } from '@/lib/api-errors';
 
 import { useAuth } from '@/features/auth/auth-context';
 
@@ -45,31 +42,6 @@ type ProfileEntry = {
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiHttpError) {
-    switch (error.status) {
-      case 401:
-        return 'Sesja wygasła. Zaloguj się ponownie.';
-      case 403:
-        return 'Nie masz uprawnień do tej operacji.';
-      case 404:
-        return 'Nie znaleziono profilu użytkownika.';
-      case 409:
-        return 'Wystąpił konflikt podczas zapisywania danych.';
-      default:
-        return `Błąd serwera (${error.status}).`;
-    }
-  }
-
-  if (error instanceof TypeError) {
-    return 'Nie można połączyć się z serwerem.';
-  }
-
-  return error instanceof Error
-    ? error.message
-    : 'Wystąpił nieznany błąd.';
-}
 
 export default function ProfileScreen() {
   const {
@@ -164,7 +136,7 @@ export default function ProfileScreen() {
         return;
       }
 
-      setError(getErrorMessage(err));
+      setError(getApiErrorMessage(err));
       setProfileEntry(null);
     } finally {
       if (requestId === requestIdRef.current) {
@@ -332,7 +304,7 @@ export default function ProfileScreen() {
         'Dane profilu zostały zapisane pomyślnie.'
       );
     } catch (err) {
-      setSaveError(getErrorMessage(err));
+      setSaveError(getApiErrorMessage(err));
     } finally {
       setIsSaving(false);
     }
@@ -388,7 +360,7 @@ export default function ProfileScreen() {
       );
     } catch (err) {
       setVisibilityError(
-        `Nie udało się zmienić widoczności profilu. ${getErrorMessage(err)}`
+        `Nie udało się zmienić widoczności profilu. ${getApiErrorMessage(err)}`
       );
     } finally {
       visibilitySavingRef.current = false;

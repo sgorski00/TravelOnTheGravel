@@ -15,7 +15,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiHttpError } from '@/features/auth/auth-api';
+import { getApiErrorMessage } from '@/lib/api-errors';
 
 import { changeMyPassword } from '../password-api';
 
@@ -24,27 +24,6 @@ type ChangePasswordFormProps = {
   onCancel: () => void;
   onSuccess: () => void;
 };
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiHttpError) {
-    switch (error.status) {
-      case 401:
-        return 'Sesja wygasła. Zaloguj się ponownie.';
-      case 403:
-        return 'Nie masz uprawnień do zmiany hasła.';
-      default:
-        return `Błąd serwera (${error.status}).`;
-    }
-  }
-
-  if (error instanceof TypeError) {
-    return 'Nie można połączyć się z serwerem.';
-  }
-
-  return error instanceof Error
-    ? error.message
-    : 'Nie udało się zmienić hasła.';
-}
 
 export default function ChangePasswordForm({
   accessToken,
@@ -136,7 +115,7 @@ export default function ChangePasswordForm({
         newPasswordConfirmation,
       });
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getApiErrorMessage(err));
       setIsSaving(false);
       return;
     }

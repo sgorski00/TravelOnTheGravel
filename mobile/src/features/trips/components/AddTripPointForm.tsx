@@ -1,4 +1,5 @@
 
+import { getApiErrorMessage } from '@/lib/api-errors';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/features/auth/auth-context';
 
@@ -74,9 +75,7 @@ export default function AddTripPointForm({
         .catch((error: unknown) => {
           if (!cancelled) {
             setSearchError(
-              error instanceof Error
-                ? error.message
-                : 'Nie udało się wyszukać miejsc.'
+              getApiErrorMessage(error)
             );
           }
         })
@@ -122,9 +121,7 @@ export default function AddTripPointForm({
       setIsSearching(false);
     } catch (error) {
       setSaveError(
-        error instanceof Error
-          ? error.message
-          : 'Nie udało się dodać punktu podróży.'
+        getApiErrorMessage(error)
       );
     } finally {
       setIsSaving(false);

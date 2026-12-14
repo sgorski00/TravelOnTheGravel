@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -18,7 +17,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiHttpError } from '@/features/auth/auth-api';
+import { getApiErrorMessage } from '@/lib/api-errors';
 import { useAuth } from '@/features/auth/auth-context';
 
 import {
@@ -36,27 +35,6 @@ const TRANSPORT_TYPES = [
 
 function formatKm(meters: number): string {
   return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiHttpError) {
-    switch (error.status) {
-      case 401:
-        return 'Sesja wygasła. Zaloguj się ponownie.';
-      case 403:
-        return 'Nie masz uprawnień do tych danych.';
-      default:
-        return `Błąd serwera (${error.status}).`;
-    }
-  }
-
-  if (error instanceof TypeError) {
-    return 'Nie można połączyć się z serwerem.';
-  }
-
-  return error instanceof Error
-    ? error.message
-    : 'Nie udało się pobrać danych.';
 }
 
 export default function StatisticsScreen() {
@@ -115,7 +93,7 @@ export default function StatisticsScreen() {
       }
 
       setAvailableYears([]);
-      setYearsError(getErrorMessage(error));
+      setYearsError(getApiErrorMessage(error));
     } finally {
       if (requestId === yearsRequestRef.current) {
         setIsLoadingYears(false);
@@ -157,7 +135,7 @@ export default function StatisticsScreen() {
         }
 
         setStatistics(null);
-        setStatisticsError(getErrorMessage(error));
+        setStatisticsError(getApiErrorMessage(error));
       } finally {
         if (
           requestId === statisticsRequestRef.current

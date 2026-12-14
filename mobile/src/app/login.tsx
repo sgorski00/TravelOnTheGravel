@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 
 import {
@@ -13,7 +12,7 @@ import {
   View,
 } from 'react-native';
 
-import { ApiHttpError } from '@/features/auth/auth-api';
+import { getLoginErrorMessage } from '@/lib/api-errors';
 import { useAuth } from '@/features/auth/auth-context';
 
 export default function LoginScreen() {
@@ -40,21 +39,7 @@ export default function LoginScreen() {
     try {
       await signIn(email.trim(), password);
     } catch (error) {
-      if (error instanceof ApiHttpError) {
-        if (error.status === 401) {
-          setErrorMessage('Nieprawidłowy e-mail lub hasło.');
-        } else if (error.status === 403) {
-          setErrorMessage('Brak dostępu do tego konta.');
-        } else {
-          setErrorMessage(
-            `Błąd serwera (${error.status}). Spróbuj ponownie.`
-          );
-        }
-      } else {
-        setErrorMessage(
-          'Nie udało się połączyć z serwerem. Sprawdź połączenie z API.'
-        );
-      }
+      setErrorMessage(getLoginErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }

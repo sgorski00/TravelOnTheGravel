@@ -1,3 +1,5 @@
+import { ApiHttpError } from '@/features/auth/auth-api';
+
 export type PlaceSuggestion = {
   id: string;
   name: string;
@@ -38,7 +40,7 @@ export async function searchPlaces(
   }
 
   if (!accessToken) {
-    throw new Error('Brak aktywnej sesji. Zaloguj się ponownie.');
+    throw new ApiHttpError(401);
   }
 
   const controller = new AbortController();
@@ -58,19 +60,7 @@ export async function searchPlaces(
     );
 
     if (!response.ok) {
-      switch (response.status) {
-        case 400:
-          throw new Error('Wpisz co najmniej 3 znaki nazwy miejsca.');
-        case 401:
-          throw new Error('Sesja wygasła. Zaloguj się ponownie.');
-        case 403:
-          throw new Error('Nie masz dostępu do wyszukiwania miejsc.');
-        case 429:
-        case 503:
-          throw new Error('Wyszukiwarka miejsc jest chwilowo niedostępna. Spróbuj ponownie.');
-        default:
-          throw new Error(`Nie udało się wyszukać miejsc (HTTP ${response.status}).`);
-      }
+      throw new ApiHttpError(response.status);
     }
 
     let data: unknown;
@@ -119,16 +109,6 @@ export async function searchPlaces(
         displayName,
       }];
     });
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('Wyszukiwanie trwało zbyt długo. Spróbuj ponownie.');
-    }
-
-    if (error instanceof TypeError) {
-      throw new Error('Nie można połączyć się z serwerem. Sprawdź internet i backend.');
-    }
-
-    throw error;
   } finally {
     clearTimeout(timeout);
   }

@@ -1,4 +1,5 @@
 
+import { getApiErrorMessage } from '@/lib/api-errors';
 import { useState } from 'react';
 
 import {
@@ -186,9 +187,7 @@ export default function TripDetails({
       await onDelete(trip.id);
     } catch (err) {
       setDeleteError(
-        err instanceof Error
-          ? err.message
-          : 'Nie udało się usunąć podróży.'
+        getApiErrorMessage(err)
       );
 
       setIsDeleting(false);
@@ -233,9 +232,7 @@ export default function TripDetails({
       setPointPendingDelete(null);
     } catch (err) {
       setDeletePointError(
-        err instanceof Error
-          ? err.message
-          : 'Nie udało się usunąć punktu.'
+        getApiErrorMessage(err)
       );
     } finally {
       setIsDeletingPoint(false);
