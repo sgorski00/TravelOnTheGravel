@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/features/auth/auth-context';
 
 import {
   ActivityIndicator,
@@ -54,6 +55,7 @@ export default function EditTripPointForm({
   onSubmit,
 }: EditTripPointFormProps) {
   const [name, setName] = useState(point.name);
+  const { accessToken } = useAuth();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceSuggestion[]>([]);
   const [selectedPlace, setSelectedPlace] =
@@ -71,7 +73,7 @@ export default function EditTripPointForm({
   useEffect(() => {
     let cancelled = false;
 
-    if (query.trim().length < 2) {
+    if (query.trim().length < 3) {
       setResults([]);
       setSearchError(null);
       setIsSearching(false);
@@ -83,7 +85,7 @@ export default function EditTripPointForm({
     setSearchError(null);
 
     const timer = setTimeout(() => {
-      void searchPlaces(query)
+      void searchPlaces(query, accessToken)
         .then((places) => {
           if (!cancelled) {
             setResults(places);
@@ -109,7 +111,7 @@ export default function EditTripPointForm({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, accessToken]);
 
   function selectPlace(place: PlaceSuggestion) {
     setSelectedPlace(place);
@@ -245,7 +247,7 @@ export default function EditTripPointForm({
         />
 
         <Text style={styles.hint}>
-          Wpisz przynajmniej 2 znaki.
+          Wpisz przynajmniej 3 znaki.
         </Text>
 
         {isSearching && (
@@ -268,7 +270,7 @@ export default function EditTripPointForm({
 
         {!isSearching &&
           !searchError &&
-          query.trim().length >= 2 &&
+          query.trim().length >= 3 &&
           results.length === 0 && (
             <Text style={styles.hint}>
               Nie znaleziono pasujących miejsc.
@@ -291,7 +293,7 @@ export default function EditTripPointForm({
                   </Text>
 
                   <Text style={styles.resultCountry}>
-                    {place.country}
+                    {place.displayName || place.country}
                   </Text>
                 </View>
 

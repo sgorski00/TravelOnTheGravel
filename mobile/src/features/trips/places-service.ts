@@ -1,140 +1,134 @@
-﻿
 export type PlaceSuggestion = {
   id: string;
   name: string;
   country: string;
   latitude: number;
   longitude: number;
+  displayName?: string;
 };
 
-type GeocodingPlace = {
-  id?: number;
-  name?: string;
-  latitude?: number;
-  longitude?: number;
-  country?: string;
-  country_code?: string;
-  admin1?: string;
+type PlaceResponse = {
+  name: string;
+  displayName: string | null;
+  latitude: number;
+  longitude: number;
+  countryCode: string | null;
 };
 
-type GeocodingResponse = {
-  results?: GeocodingPlace[];
-  error?: boolean;
-  reason?: string;
-};
+function getApiBaseUrl(): string {
+  const baseUrl = process.env.EXPO_PUBLIC_API_URL
+    ?.trim()
+    .replace(/\/+$/, '');
 
-const API_URL =
-  'https://geocoding-api.open-meteo.com/v1/search';
+  if (!baseUrl) {
+    throw new Error('Nie ustawiono adresu API.');
+  }
+
+  return baseUrl;
+}
 
 export async function searchPlaces(
-  query: string
+  query: string,
+  accessToken: string | null
 ): Promise<PlaceSuggestion[]> {
   const searchText = query.trim();
 
-  if (searchText.length < 2) {
+  if (searchText.length < 3) {
     return [];
   }
 
-  const url =
-    `${API_URL}?name=${encodeURIComponent(searchText)}` +
-    '&count=10&language=pl&format=json';
+  if (!accessToken) {
+    throw new Error('Brak aktywnej sesji. Zaloguj się ponownie.');
+  }
 
   const controller = new AbortController();
-
-  const timeout = setTimeout(() => {
-    controller.abort();
-  }, 10000);
+  const timeout = setTimeout(() => controller.abort(), 12000);
 
   try {
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-      },
-      signal: controller.signal,
-    });
+    const response = await fetch(
+      `${getApiBaseUrl()}/api/places/search?q=${encodeURIComponent(searchText)}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        signal: controller.signal,
+      }
+    );
 
     if (!response.ok) {
-      throw new Error(
-        `Usługa wyszukiwania jest niedostępna (HTTP ${response.status}).`
-      );
+      switch (response.status) {
+        case 400:
+          throw new Error('Wpisz co najmniej 3 znaki nazwy miejsca.');
+        case 401:
+          throw new Error('Sesja wygasła. Zaloguj się ponownie.');
+        case 403:
+          throw new Error('Nie masz dostępu do wyszukiwania miejsc.');
+        case 429:
+        case 503:
+          throw new Error('Wyszukiwarka miejsc jest chwilowo niedostępna. Spróbuj ponownie.');
+        default:
+          throw new Error(`Nie udało się wyszukać miejsc (HTTP ${response.status}).`);
+      }
     }
 
-    const data =
-      (await response.json()) as GeocodingResponse;
+    let data: unknown;
 
-    if (data.error) {
-      throw new Error(
-        data.reason || 'Nie udało się wyszukać miejsc.'
-      );
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error('Serwer zwrócił nieprawidłową odpowiedź wyszukiwania.');
     }
 
-    if (!data.results) {
-      return [];
+    if (!Array.isArray(data)) {
+      throw new Error('Serwer zwrócił nieprawidłową listę miejsc.');
     }
 
-    if (!Array.isArray(data.results)) {
-      throw new Error(
-        'Usługa zwróciła nieprawidłowe dane.'
-      );
-    }
+    return (data as PlaceResponse[]).flatMap((place, index) => {
+      if (
+        !place ||
+        typeof place.name !== 'string' ||
+        !place.name.trim() ||
+        !Number.isFinite(place.latitude) ||
+        !Number.isFinite(place.longitude) ||
+        place.latitude < -90 ||
+        place.latitude > 90 ||
+        place.longitude < -180 ||
+        place.longitude > 180
+      ) {
+        return [];
+      }
 
-    return data.results
-      .filter(
-        (place) =>
-          typeof place.name === 'string' &&
-          place.name.trim().length > 0 &&
-          typeof place.latitude === 'number' &&
-          Number.isFinite(place.latitude) &&
-          typeof place.longitude === 'number' &&
-          Number.isFinite(place.longitude)
-      )
-      .map((place) => {
-        const name = place.name!;
-        const latitude = place.latitude!;
-        const longitude = place.longitude!;
-        const countryName =
-          place.country || place.country_code || 'Nieznany kraj';
+      const country =
+        typeof place.countryCode === 'string' && place.countryCode.trim()
+          ? place.countryCode.trim().toUpperCase()
+          : 'Nieznany kraj';
 
-        const region =
-          place.admin1 &&
-          place.admin1.toLowerCase() !== name.toLowerCase()
-            ? `${place.admin1}, `
-            : '';
+      const displayName =
+        typeof place.displayName === 'string' && place.displayName.trim()
+          ? place.displayName.trim()
+          : undefined;
 
-        return {
-          id: String(
-            place.id ?? `${name}-${latitude}-${longitude}`
-          ),
-          name,
-          country: `${region}${countryName}`,
-          latitude,
-          longitude,
-        };
-      });
+      return [{
+        id: `${index}-${place.latitude}-${place.longitude}`,
+        name: place.name.trim(),
+        country,
+        latitude: place.latitude,
+        longitude: place.longitude,
+        displayName,
+      }];
+    });
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.name === 'AbortError'
-    ) {
-      throw new Error(
-        'Przekroczono czas wyszukiwania. Spróbuj ponownie.'
-      );
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('Wyszukiwanie trwało zbyt długo. Spróbuj ponownie.');
     }
 
-    if (
-      error instanceof Error &&
-      (
-        error.message.startsWith('Usługa') ||
-        error.message.startsWith('Nie udało')
-      )
-    ) {
-      throw error;
+    if (error instanceof TypeError) {
+      throw new Error('Nie można połączyć się z serwerem. Sprawdź internet i backend.');
     }
 
-    throw new Error(
-      'Nie można połączyć się z wyszukiwarką. Sprawdź internet.'
-    );
+    throw error;
   } finally {
     clearTimeout(timeout);
   }
