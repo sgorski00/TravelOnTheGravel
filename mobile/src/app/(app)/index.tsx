@@ -500,6 +500,7 @@ export default function TripsScreen() {
       setNotice(
         `Punkt „${savedPoint.name}” został zapisany w bazie danych.`
       );
+      return savedPoint;
     } catch (err) {
       throw new Error(getApiErrorMessage(err));
     }

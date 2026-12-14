@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/features/auth/auth-context';
 
 import {
   ActivityIndicator,
@@ -22,7 +23,7 @@ type AddTripPointFormProps = {
   tripName: string;
   points: PlaceSuggestion[];
   onCancel: () => void;
-  onSave: (place: PlaceSuggestion) => Promise<void>;
+  onSave: (place: PlaceSuggestion) => Promise<PlaceSuggestion>;
 };
 
 export default function AddTripPointForm({
@@ -31,6 +32,7 @@ export default function AddTripPointForm({
   onCancel,
   onSave,
 }: AddTripPointFormProps) {
+  const { accessToken } = useAuth();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceSuggestion[]>([]);
   const [selectedPlace, setSelectedPlace] =
@@ -51,7 +53,7 @@ export default function AddTripPointForm({
   useEffect(() => {
     let cancelled = false;
 
-    if (query.trim().length < 2) {
+    if (query.trim().length < 3) {
       setResults([]);
       setIsSearching(false);
       setSearchError(null);
@@ -63,7 +65,7 @@ export default function AddTripPointForm({
     setSearchError(null);
 
     const timer = setTimeout(() => {
-      void searchPlaces(query)
+      void searchPlaces(query, accessToken)
         .then((places) => {
           if (!cancelled) {
             setResults(places);
@@ -89,7 +91,7 @@ export default function AddTripPointForm({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, accessToken]);
 
   function handleChangeQuery(value: string) {
     setQuery(value);
@@ -107,10 +109,10 @@ export default function AddTripPointForm({
     setSaveError(null);
 
     try {
-      await onSave(selectedPlace);
+      const savedPlace = await onSave(selectedPlace);
 
       setLastAdded(
-        `${selectedPlace.name}, ${selectedPlace.country}`
+        `${savedPlace.name}, ${savedPlace.country}`
       );
 
       setQuery('');
@@ -183,7 +185,7 @@ export default function AddTripPointForm({
             />
 
             <Text style={styles.hint}>
-              Wpisz przynajmniej 2 znaki.
+              Wpisz przynajmniej 3 znaki.
             </Text>
 
             {isSearching && (
@@ -206,7 +208,7 @@ export default function AddTripPointForm({
 
             {!isSearching &&
               !searchError &&
-              query.trim().length >= 2 &&
+              query.trim().length >= 3 &&
               results.length === 0 && (
                 <View style={styles.messageBox}>
                   <Text style={styles.messageText}>
@@ -245,7 +247,7 @@ export default function AddTripPointForm({
                         </Text>
 
                         <Text style={styles.countryName}>
-                          {place.country}
+                          {place.displayName || place.country}
                         </Text>
                       </View>
 
