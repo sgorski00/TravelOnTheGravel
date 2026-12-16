@@ -20,6 +20,18 @@ i statystyk.
 - PostgreSQL
 - Docker
 
+## Mapy
+
+Aplikacja używa `react-native-maps` dobranego przez `npx expo install`.
+Biblioteka działa w Expo Go na Androidzie i iOS, więc mapę można testować
+bez tworzenia development builda. Domyślnie korzysta z Google Maps na
+Androidzie i Apple Maps na iOS. W buildach produkcyjnych używających
+Google Maps wymagane są klucze API skonfigurowane zgodnie z dokumentacją
+[Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/map-view/).
+
+Widok mapy w wersji webowej pozostaje placeholderem, ponieważ
+`react-native-maps` nie obsługuje weba.
+
 ## Wymagania
 
 Do uruchomienia projektu potrzebne są:
