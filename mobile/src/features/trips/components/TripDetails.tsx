@@ -15,7 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Trip } from '../mock-trips';
 import type { PlaceSuggestion } from '../places-service';
-import type { TripSegment } from '../points-api';
+import {
+  TRIP_TRANSPORT_TYPES,
+  type TripSegment,
+} from '../points-api';
 
 type MoveDirection = 'up' | 'down';
 
@@ -52,8 +55,13 @@ type TripDetailsProps = {
     pointId: string,
     direction: MoveDirection
   ) => Promise<void>;
+  onChangeSegmentTransport?: (
+    segmentId: string,
+    transportType: TripSegment['transportType']
+  ) => Promise<void>;
   isReordering?: boolean;
   reorderError?: string | null;
+  updatingSegmentId?: string | null;
 };
 
 function formatDate(date: string): string {
@@ -97,8 +105,10 @@ export default function TripDetails({
   onEditPoint,
   onDeletePoint,
   onMovePoint,
+  onChangeSegmentTransport,
   isReordering = false,
   reorderError = null,
+  updatingSegmentId = null,
 }: TripDetailsProps) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -113,6 +123,12 @@ export default function TripDetails({
     useState(false);
 
   const [deletePointError, setDeletePointError] =
+    useState<string | null>(null);
+
+  const [segmentToUpdate, setSegmentToUpdate] =
+    useState<TripSegment | null>(null);
+
+  const [segmentUpdateError, setSegmentUpdateError] =
     useState<string | null>(null);
 
   const pointNames = new Map(
@@ -236,6 +252,62 @@ export default function TripDetails({
       );
     } finally {
       setIsDeletingPoint(false);
+    }
+  }
+
+  function openSegmentTransportPicker(
+    segment: TripSegment
+  ) {
+    if (
+      !canManage ||
+      !onChangeSegmentTransport ||
+      isReordering ||
+      updatingSegmentId !== null
+    ) {
+      return;
+    }
+
+    setSegmentUpdateError(null);
+    setSegmentToUpdate(segment);
+  }
+
+  function cancelSegmentTransportPicker() {
+    if (updatingSegmentId !== null) {
+      return;
+    }
+
+    setSegmentToUpdate(null);
+    setSegmentUpdateError(null);
+  }
+
+  async function changeSegmentTransport(
+    transportType: TripSegment['transportType']
+  ) {
+    if (
+      !segmentToUpdate ||
+      !onChangeSegmentTransport ||
+      updatingSegmentId !== null
+    ) {
+      return;
+    }
+
+    if (segmentToUpdate.transportType === transportType) {
+      cancelSegmentTransportPicker();
+      return;
+    }
+
+    setSegmentUpdateError(null);
+
+    try {
+      await onChangeSegmentTransport(
+        String(segmentToUpdate.id),
+        transportType
+      );
+      setSegmentToUpdate(null);
+    } catch (error) {
+      setSegmentUpdateError(
+        getApiErrorMessage(error)
+      );
     }
   }
 
@@ -396,6 +468,39 @@ export default function TripDetails({
             Trasa przybliżona
           </Text>
         )}
+
+        {canManage && onChangeSegmentTransport && (
+          <Pressable
+            style={[
+              styles.transportChangeButton,
+              (isReordering ||
+                updatingSegmentId !== null) &&
+                styles.disabledButton,
+            ]}
+            onPress={() =>
+              openSegmentTransportPicker(segment)
+            }
+            disabled={
+              isReordering || updatingSegmentId !== null
+            }
+            accessibilityRole="button"
+            accessibilityLabel={
+              `Zmień środek transportu dla odcinka ${
+                pointNames.get(
+                  String(segment.fromPointId)
+                ) ?? 'Nieznany punkt'
+              } – ${
+                pointNames.get(
+                  String(segment.toPointId)
+                ) ?? 'Nieznany punkt'
+              }`
+            }
+          >
+            <Text style={styles.transportChangeText}>
+              Zmień środek transportu
+            </Text>
+          </Pressable>
+        )}
       </View>
     );
   }
@@ -408,7 +513,9 @@ export default function TripDetails({
       <View style={styles.header}>
         <Pressable
           onPress={onBack}
-          disabled={isReordering}
+          disabled={
+            isReordering || updatingSegmentId !== null
+          }
           accessibilityRole="button"
           accessibilityLabel="Wróć do listy podróży"
           hitSlop={12}
@@ -737,6 +844,108 @@ export default function TripDetails({
           </View>
         </View>
       )}
+
+      {segmentToUpdate && (
+        <View style={styles.confirmOverlay}>
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>
+              Zmień środek transportu
+            </Text>
+
+            <Text style={styles.confirmMessage}>
+              {pointNames.get(
+                String(segmentToUpdate.fromPointId)
+              ) ?? 'Nieznany punkt'}
+              {' → '}
+              {pointNames.get(
+                String(segmentToUpdate.toPointId)
+              ) ?? 'Nieznany punkt'}
+            </Text>
+
+            <Text style={styles.transportHint}>
+              Zmiana przeliczy dystans i trasę odcinka.
+            </Text>
+
+            {segmentUpdateError && (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>
+                  {segmentUpdateError}
+                </Text>
+              </View>
+            )}
+
+            {updatingSegmentId !== null && (
+              <View style={styles.savingRow}>
+                <ActivityIndicator color="#2563EB" />
+
+                <Text style={styles.savingText}>
+                  Zapisywanie zmiany transportu...
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.transportOptions}>
+              {TRIP_TRANSPORT_TYPES.map((transportType) => {
+                const isSelected =
+                  segmentToUpdate.transportType ===
+                  transportType;
+
+                return (
+                  <Pressable
+                    key={transportType}
+                    style={[
+                      styles.transportOption,
+                      isSelected &&
+                        styles.transportOptionSelected,
+                      updatingSegmentId !== null &&
+                        styles.disabledButton,
+                    ]}
+                    onPress={() =>
+                      void changeSegmentTransport(
+                        transportType
+                      )
+                    }
+                    disabled={updatingSegmentId !== null}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: isSelected,
+                      disabled:
+                        updatingSegmentId !== null,
+                    }}
+                    accessibilityLabel={
+                      `Wybierz: ${getTransportLabel(
+                        transportType
+                      )}`
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.transportOptionText,
+                        isSelected &&
+                          styles.transportOptionTextSelected,
+                      ]}
+                    >
+                      {getTransportLabel(transportType)}
+                      {isSelected ? ' (obecny)' : ''}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              style={styles.cancelButton}
+              onPress={cancelSegmentTransportPicker}
+              disabled={updatingSegmentId !== null}
+              accessibilityRole="button"
+            >
+              <Text style={styles.cancelButtonText}>
+                Anuluj
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -952,6 +1161,48 @@ const styles = StyleSheet.create({
     color: '#B45309',
     fontSize: 12,
     marginTop: 5,
+  },
+  transportChangeButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginTop: 12,
+  },
+  transportChangeText: {
+    color: '#1D4ED8',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  transportHint: {
+    color: '#64748B',
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 10,
+  },
+  transportOptions: {
+    gap: 8,
+    marginTop: 16,
+  },
+  transportOption: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  transportOptionSelected: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#2563EB',
+  },
+  transportOptionText: {
+    color: '#334155',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  transportOptionTextSelected: {
+    color: '#1D4ED8',
   },
   sectionFooter: {
     marginBottom: 20,
