@@ -13,36 +13,102 @@ import {
 } from 'react-native';
 
 import { getLoginErrorMessage } from '@/lib/api-errors';
+import {
+  ApiHttpError,
+  registerRequest,
+} from '@/features/auth/auth-api';
 import { useAuth } from '@/features/auth/auth-context';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
 
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordConfirmation, setPasswordConfirmation] = useState('');
+  const [isRegistering, setIsRegistering] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  async function handleLogin() {
+  async function handleSubmit() {
     if (isSubmitting) {
       return;
     }
 
-    if (!email.trim() || !password) {
-      setErrorMessage('Wpisz adres e-mail i hasło.');
+    if (
+      !email.trim() ||
+      !password ||
+      (isRegistering && (!username.trim() || !passwordConfirmation))
+    ) {
+      setErrorMessage(
+        isRegistering
+          ? 'Wypełnij wszystkie wymagane pola.'
+          : 'Wpisz adres e-mail i hasło.'
+      );
+      return;
+    }
+
+    if (isRegistering && password.length < 8) {
+      setErrorMessage('Hasło musi mieć co najmniej 8 znaków.');
+      return;
+    }
+
+    if (isRegistering && password !== passwordConfirmation) {
+      setErrorMessage('Hasła muszą być takie same.');
       return;
     }
 
     setIsSubmitting(true);
     setErrorMessage('');
+    let accountCreated = false;
 
     try {
+      if (isRegistering) {
+        await registerRequest(
+          email.trim(),
+          username.trim(),
+          password,
+          passwordConfirmation
+        );
+        accountCreated = true;
+      }
+
       await signIn(email.trim(), password);
     } catch (error) {
-      setErrorMessage(getLoginErrorMessage(error));
+      if (accountCreated) {
+        setIsRegistering(false);
+        setErrorMessage(
+          'Konto utworzone, ale nie udało się zalogować. Zaloguj się nowymi danymi.'
+        );
+      } else if (isRegistering) {
+        if (error instanceof ApiHttpError) {
+          if (error.status === 409) {
+            setErrorMessage(
+              'Ten e-mail lub nazwa użytkownika są już zajęte.'
+            );
+          } else if (error.status === 400) {
+            setErrorMessage('Sprawdź poprawność wprowadzonych danych.');
+          } else {
+            setErrorMessage(
+              `Błąd serwera (${error.status}). Spróbuj ponownie.`
+            );
+          }
+        } else {
+          setErrorMessage(
+            'Nie udało się utworzyć konta. Sprawdź połączenie z API.'
+          );
+        }
+      } else {
+        setErrorMessage(getLoginErrorMessage(error));
+      }
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function toggleMode() {
+    setIsRegistering(!isRegistering);
+    setErrorMessage('');
   }
 
   return (
@@ -58,11 +124,13 @@ export default function LoginScreen() {
           <Text style={styles.brand}>TravelOnTheGravel</Text>
 
           <Text style={styles.title}>
-            Witaj ponownie!
+            {isRegistering ? 'Załóż konto' : 'Witaj ponownie!'}
           </Text>
 
           <Text style={styles.subtitle}>
-            Zaloguj się, aby zarządzać swoimi podróżami.
+            {isRegistering
+              ? 'Utwórz konto, aby zacząć prowadzić dziennik podróży.'
+              : 'Zaloguj się, aby zarządzać swoimi podróżami.'}
           </Text>
 
           <Text style={styles.label}>Adres e-mail</Text>
@@ -80,18 +148,54 @@ export default function LoginScreen() {
             editable={!isSubmitting}
           />
 
+          {isRegistering ? (
+            <>
+              <Text style={styles.label}>Nazwa użytkownika</Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Wybierz nazwę użytkownika"
+                placeholderTextColor="#94A3B8"
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={username}
+                onChangeText={setUsername}
+                editable={!isSubmitting}
+              />
+            </>
+          ) : null}
+
           <Text style={styles.label}>Hasło</Text>
 
           <TextInput
             style={styles.input}
-            placeholder="Wprowadź hasło"
+            placeholder={
+              isRegistering ? 'Wybierz hasło' : 'Wprowadź hasło'
+            }
             placeholderTextColor="#94A3B8"
             secureTextEntry
             value={password}
             onChangeText={setPassword}
             editable={!isSubmitting}
-            onSubmitEditing={() => void handleLogin()}
+            onSubmitEditing={() => void handleSubmit()}
           />
+
+          {isRegistering ? (
+            <>
+              <Text style={styles.label}>Powtórz hasło</Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Wpisz ponownie hasło"
+                placeholderTextColor="#94A3B8"
+                secureTextEntry
+                value={passwordConfirmation}
+                onChangeText={setPasswordConfirmation}
+                editable={!isSubmitting}
+                onSubmitEditing={() => void handleSubmit()}
+              />
+            </>
+          ) : null}
 
           {errorMessage ? (
             <Text style={styles.error}>
@@ -105,20 +209,28 @@ export default function LoginScreen() {
               isSubmitting && styles.buttonDisabled,
             ]}
             disabled={isSubmitting}
-            onPress={() => void handleLogin()}
+            onPress={() => void handleSubmit()}
           >
             {isSubmitting ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               <Text style={styles.buttonText}>
-                Zaloguj się
+                {isRegistering ? 'Utwórz konto' : 'Zaloguj się'}
               </Text>
             )}
           </Pressable>
 
-          <Text style={styles.hint}>
-            Użyj konta zarejestrowanego w TravelOnTheGravel.
-          </Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={isSubmitting}
+            onPress={toggleMode}
+          >
+            <Text style={styles.modeToggle}>
+              {isRegistering
+                ? 'Masz już konto? Zaloguj się'
+                : 'Nie masz konta? Zarejestruj się'}
+            </Text>
+          </Pressable>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -202,11 +314,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
   },
-  hint: {
-    color: '#94A3B8',
+  modeToggle: {
+    color: '#2563EB',
     textAlign: 'center',
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 22,
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 24,
   },
 });

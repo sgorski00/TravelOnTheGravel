@@ -104,3 +104,23 @@ export async function logoutRequest(
     throw new ApiHttpError(response.status);
   }
 }
+
+export async function registerRequest(
+  email: string,
+  username: string,
+  password: string,
+  passwordConfirmation: string
+): Promise<UserProfile> {
+  return requestJson<UserProfile>('/api/auth/register', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email,
+      username,
+      password,
+      passwordConfirmation,
+    }),
+  });
+}
