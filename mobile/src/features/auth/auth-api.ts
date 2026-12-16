@@ -124,3 +124,47 @@ export async function registerRequest(
     }),
   });
 }
+
+export async function requestPasswordReset(
+  email: string
+): Promise<void> {
+  const response = await fetch(
+    apiUrl('/api/auth/password-reset/request'),
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
+  }
+}
+
+export async function confirmPasswordReset(
+  token: string,
+  password: string,
+  passwordConfirmation: string
+): Promise<void> {
+  const response = await fetch(
+    apiUrl('/api/auth/password-reset/confirm'),
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        token,
+        password,
+        passwordConfirmation,
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
+  }
+}
