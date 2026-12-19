@@ -8,14 +8,47 @@ export type UpdateTripPointPayload = {
   longitude: number;
 };
 
+export const TRIP_TRANSPORT_TYPES = [
+  'CAR',
+  'PLANE',
+  'TRAIN',
+  'OTHER',
+] as const;
+
+export type TripTransportType =
+  (typeof TRIP_TRANSPORT_TYPES)[number];
+
 export type TripSegment = {
   id: number;
   fromPointId: number;
   toPointId: number;
-  transportType: 'CAR' | 'PLANE' | 'TRAIN' | 'OTHER';
+  transportType: TripTransportType;
   distanceMeters: number;
   isFallback: boolean;
 };
+
+function isTripSegment(value: unknown): value is TripSegment {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  return (
+    'id' in value &&
+    typeof value.id === 'number' &&
+    'fromPointId' in value &&
+    typeof value.fromPointId === 'number' &&
+    'toPointId' in value &&
+    typeof value.toPointId === 'number' &&
+    'transportType' in value &&
+    TRIP_TRANSPORT_TYPES.some(
+      (type) => type === value.transportType
+    ) &&
+    'distanceMeters' in value &&
+    typeof value.distanceMeters === 'number' &&
+    'isFallback' in value &&
+    typeof value.isFallback === 'boolean'
+  );
+}
 
 type PointResponse = {
   id: number;
@@ -47,6 +80,18 @@ function getPointPath(
 
   return pointId
     ? `${basePath}/${encodeURIComponent(pointId)}`
+    : basePath;
+}
+
+function getSegmentPath(
+  tripId: string,
+  segmentId?: string
+): string {
+  const basePath =
+    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}/segments`;
+
+  return segmentId
+    ? `${basePath}/${encodeURIComponent(segmentId)}`
     : basePath;
 }
 
@@ -131,16 +176,13 @@ export async function fetchTripSegmentsFromApi(
   accessToken: string,
   tripId: string
 ): Promise<TripSegment[]> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/trips/${encodeURIComponent(tripId)}/segments`,
-    {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-      },
-    }
-  );
+  const response = await fetch(getSegmentPath(tripId), {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
 
   if (!response.ok) {
     throw new ApiHttpError(response.status);
@@ -150,6 +192,38 @@ export async function fetchTripSegmentsFromApi(
 
   if (!Array.isArray(data)) {
     throw new Error('Nieprawidłowa lista odcinków z API.');
+  }
+
+  return data;
+}
+
+export async function updateTripSegmentTransportInApi(
+  accessToken: string,
+  tripId: string,
+  segmentId: string,
+  transportType: TripTransportType
+): Promise<TripSegment> {
+  const response = await fetch(
+    getSegmentPath(tripId, segmentId),
+    {
+      method: 'PATCH',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ transportType }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new ApiHttpError(response.status);
+  }
+
+  const data: unknown = await response.json();
+
+  if (!isTripSegment(data)) {
+    throw new Error('Nieprawidłowe dane odcinka z API.');
   }
 
   return data;

@@ -37,6 +37,7 @@ import {
   fetchTripSegmentsFromApi,
   reorderTripPointsInApi,
   updateTripPointInApi,
+  updateTripSegmentTransportInApi,
   type TripSegment,
   type UpdateTripPointPayload,
 } from '@/features/trips/points-api';
@@ -90,6 +91,8 @@ export default function TripsScreen() {
     useState(false);
   const [isReordering, setIsReordering] =
     useState(false);
+  const [updatingSegmentId, setUpdatingSegmentId] =
+    useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [detailsError, setDetailsError] =
@@ -324,7 +327,11 @@ export default function TripsScreen() {
   }
 
   function closeModal() {
-    if (isPreparingEdit || isReordering) {
+    if (
+      isPreparingEdit ||
+      isReordering ||
+      updatingSegmentId !== null
+    ) {
       return;
     }
 
@@ -343,7 +350,11 @@ export default function TripsScreen() {
   }
 
   function handleModalBack() {
-    if (isPreparingEdit || isReordering) {
+    if (
+      isPreparingEdit ||
+      isReordering ||
+      updatingSegmentId !== null
+    ) {
       return;
     }
 
@@ -642,6 +653,65 @@ export default function TripsScreen() {
     }
   }
 
+  async function handleChangeTripSegmentTransport(
+    segmentId: string,
+    transportType: TripSegment['transportType']
+  ) {
+    if (
+      activeModal?.type !== 'details' ||
+      isReordering ||
+      updatingSegmentId !== null
+    ) {
+      throw new Error(
+        'Nie można teraz zmienić środka transportu.'
+      );
+    }
+
+    if (!accessToken) {
+      throw new Error(
+        'Brak aktywnej sesji. Zaloguj się ponownie.'
+      );
+    }
+
+    const tripId = activeModal.tripId;
+    const currentSegments =
+      tripSegmentsById[tripId] ?? [];
+
+    if (
+      !currentSegments.some(
+        (segment) => String(segment.id) === segmentId
+      )
+    ) {
+      throw new Error(
+        'Nie znaleziono wybranego odcinka.'
+      );
+    }
+
+    setUpdatingSegmentId(segmentId);
+
+    try {
+      const updatedSegment =
+        await updateTripSegmentTransportInApi(
+          accessToken,
+          tripId,
+          segmentId,
+          transportType
+        );
+
+      setTripSegmentsById((current) => ({
+        ...current,
+        [tripId]: (current[tripId] ?? []).map(
+          (segment) =>
+            segment.id === updatedSegment.id
+              ? updatedSegment
+              : segment
+        ),
+      }));
+    } finally {
+      setUpdatingSegmentId(null);
+    }
+  }
+
   async function handleDeleteTrip(tripId: string) {
     if (
       activeModal?.type !== 'details' ||
@@ -877,8 +947,12 @@ export default function TripsScreen() {
               onEditPoint={openEditPointForm}
               onDeletePoint={handleDeleteTripPoint}
               onMovePoint={handleMoveTripPoint}
+              onChangeSegmentTransport={
+                handleChangeTripSegmentTransport
+              }
               isReordering={isReordering}
               reorderError={reorderError}
+              updatingSegmentId={updatingSegmentId}
             />
           )
         ) : null}
