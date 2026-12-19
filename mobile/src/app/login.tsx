@@ -1,3 +1,4 @@
+import { Link } from 'expo-router';
 import { useState } from 'react';
 
 import {
@@ -195,7 +196,15 @@ export default function LoginScreen() {
                 onSubmitEditing={() => void handleSubmit()}
               />
             </>
-          ) : null}
+          ) : (
+            <Link href="/forgot-password" asChild>
+              <Pressable style={styles.forgotPasswordLink}>
+                <Text style={styles.forgotPasswordText}>
+                  Nie pamiętam hasła
+                </Text>
+              </Pressable>
+            </Link>
+          )}
 
           {errorMessage ? (
             <Text style={styles.error}>
@@ -291,6 +300,16 @@ const styles = StyleSheet.create({
     marginBottom: 18,
     fontSize: 15,
     color: '#0F172A',
+  },
+  forgotPasswordLink: {
+    alignSelf: 'flex-end',
+    marginTop: -8,
+    marginBottom: 16,
+  },
+  forgotPasswordText: {
+    color: '#2563EB',
+    fontSize: 14,
+    fontWeight: '600',
   },
   error: {
     color: '#B91C1C',
