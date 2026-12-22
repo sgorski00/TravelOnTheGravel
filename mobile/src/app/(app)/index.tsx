@@ -51,6 +51,11 @@ import {
   type CreateTripPayload,
 } from '@/features/trips/trips-api';
 
+import {
+  fetchTripMapFromApi,
+  type TripMapResponse,
+} from '@/features/trips/trips-map-api';
+
 type ActiveModal =
   | { type: 'create' }
   | { type: 'details'; tripId: string }
@@ -82,6 +87,10 @@ export default function TripsScreen() {
 
   const [tripSegmentsById, setTripSegmentsById] = useState<
     Record<string, TripSegment[]>
+  >({});
+
+  const [tripMapById, setTripMapById] = useState<
+    Record<string, TripMapResponse>
   >({});
 
   const [isLoading, setIsLoading] = useState(true);
@@ -153,6 +162,7 @@ export default function TripsScreen() {
       setTrips(sortTrips(data));
       setTripPointsById({});
       setTripSegmentsById({});
+      setTripMapById({});
     } catch (err) {
       if (requestId !== requestIdRef.current) {
         return;
@@ -161,6 +171,7 @@ export default function TripsScreen() {
       setTrips([]);
       setTripPointsById({});
       setTripSegmentsById({});
+      setTripMapById({});
       setActiveModal(null);
 
       setError(getApiErrorMessage(err));
@@ -198,11 +209,12 @@ export default function TripsScreen() {
         );
       }
 
-      const [fullTrip, points, segments] =
+      const [fullTrip, points, segments, map] =
         await Promise.all([
           fetchTripDetailsFromApi(accessToken, tripId),
           fetchTripPointsFromApi(accessToken, tripId),
           fetchTripSegmentsFromApi(accessToken, tripId),
+          fetchTripMapFromApi(accessToken, tripId),
         ]);
 
       if (cancelled) {
@@ -223,6 +235,11 @@ export default function TripsScreen() {
       setTripSegmentsById((current) => ({
         ...current,
         [tripId]: segments,
+      }));
+
+      setTripMapById((current) => ({
+        ...current,
+        [tripId]: map,
       }));
     }
 
@@ -707,6 +724,16 @@ export default function TripsScreen() {
               : segment
         ),
       }));
+
+      const freshMap = await fetchTripMapFromApi(
+        accessToken,
+        tripId
+      );
+
+      setTripMapById((current) => ({
+        ...current,
+        [tripId]: freshMap,
+      }));
     } finally {
       setUpdatingSegmentId(null);
     }
@@ -753,6 +780,12 @@ export default function TripsScreen() {
     });
 
     setTripSegmentsById((current) => {
+      const next = { ...current };
+      delete next[tripId];
+      return next;
+    });
+
+    setTripMapById((current) => {
       const next = { ...current };
       delete next[tripId];
       return next;
@@ -940,6 +973,9 @@ export default function TripsScreen() {
               }
               segments={
                 tripSegmentsById[activeTrip.id] ?? []
+              }
+              map={
+                tripMapById[activeTrip.id] ?? null
               }
               onAddPoint={() =>
                 openAddPointForm(activeTrip.id)
