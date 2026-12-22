@@ -15,6 +15,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Trip } from '../mock-trips';
 import type { PlaceSuggestion } from '../places-service';
+import TripMap from './TripMap';
+import type { TripMapResponse } from '../trips-map-api';
 import {
   TRIP_TRANSPORT_TYPES,
   type TripSegment,
@@ -48,6 +50,7 @@ type TripDetailsProps = {
   onDelete: (tripId: string) => Promise<void>;
   points: PlaceSuggestion[];
   segments?: TripSegment[];
+  map?: TripMapResponse | null;
   onAddPoint: () => void;
   onEditPoint?: (point: PlaceSuggestion) => void;
   onDeletePoint?: (pointId: string) => Promise<void>;
@@ -101,6 +104,7 @@ export default function TripDetails({
   onDelete,
   points,
   segments = [],
+  map = null,
   onAddPoint,
   onEditPoint,
   onDeletePoint,
@@ -687,6 +691,12 @@ export default function TripDetails({
                   : 'Brak opisu dla tej podróży.'}
               </Text>
             </View>
+
+            <Text style={styles.sectionTitle}>
+              Mapa podróży
+            </Text>
+
+            <TripMap map={map} />
           </View>
         }
         ListFooterComponent={
