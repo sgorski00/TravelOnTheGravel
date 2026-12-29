@@ -29,6 +29,11 @@ Androidzie i Apple Maps na iOS. W buildach produkcyjnych używających
 Google Maps wymagane są klucze API skonfigurowane zgodnie z dokumentacją
 [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/map-view/).
 
+Mobilna zakładka mapy pokazuje trasy ze wszystkich podróży zalogowanego
+użytkownika oraz wyróżnia odwiedzone państwa. Granice państw pochodzą z
+danych Natural Earth w skali 1:50m, dołączonych lokalnie w
+`assets/data/countries-50m.json` (dane w domenie publicznej).
+
 Widok mapy w wersji webowej pozostaje placeholderem, ponieważ
 `react-native-maps` nie obsługuje weba.
 
