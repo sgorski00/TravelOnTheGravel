@@ -24,6 +24,8 @@ jobs:
       (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'))
     # Serwer (t4g) ma procesor ARM
     runs-on: ubuntu-24.04-arm
+    # Klucz SSH jest dostępny dopiero po akceptacji właściciela repo
+    environment: production
     permissions:
       contents: read
       packages: write

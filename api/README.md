@@ -108,7 +108,8 @@ Bez `make`, z katalogu `api/`: `./mvnw spotless:apply` (poprawki) albo `./mvnw s
 ## Deploy (AWS)
 
 API, PostgreSQL i Caddy (HTTPS) działają na jednym EC2 z [docker-compose.prod.yml](../docker-compose.prod.yml).
-Po merge do `main` i zielonych testach workflow **API CD** buduje obraz, wysyła go do GHCR i uruchamia na serwerze.
+Po merge do `main` i zielonych testach workflow **API CD** czeka na akceptację właściciela repo,
+buduje obraz, wysyła go do GHCR i uruchamia na serwerze.
 Można go też uruchomić ręcznie w zakładce Actions, np. po zmianie samej konfiguracji.
 
 ### Jednorazowa konfiguracja
@@ -124,7 +125,8 @@ Można go też uruchomić ręcznie w zakładce Actions, np. po zmianie samej kon
 
 4. Plik `~/travelonthegravel/.env` na serwerze według [.env.prod.example](../.env.prod.example), z prawami `600`.
 5. Osobny klucz SSH do deployu (`ssh-keygen -t ed25519`), część publiczna w `~/.ssh/authorized_keys` na serwerze.
-6. Ustawienia repozytorium (Settings → Secrets and variables → Actions):
+6. Środowisko `production` (Settings → Environments): *Required reviewers* = właściciel repo, *Deployment branches* = tylko `main`.
+   W nim (nie w sekretach repozytorium, bo te może odczytać każdy z prawem zapisu):
 
    | Nazwa | Typ | Wartość |
    |---|---|---|
@@ -133,7 +135,7 @@ Można go też uruchomić ręcznie w zakładce Actions, np. po zmianie samej kon
    | `DEPLOY_KNOWN_HOSTS` | variable | wynik `ssh-keyscan -t ed25519 <Elastic IP>` |
    | `API_DOMAIN` | variable | domena API, taka sama jak w `.env` |
 
-7. Uruchomienie workflow **API CD**.
+7. Uruchomienie workflow **API CD** i akceptacja deployu (*Review deployments*).
 8. Codzienny backup, `crontab -e` na serwerze:
 
    ```
