@@ -113,7 +113,7 @@ Można go też uruchomić ręcznie w zakładce Actions, np. po zmianie samej kon
 
 ### Jednorazowa konfiguracja
 
-1. EC2: Ubuntu 24.04 ARM, `t4g.small`, dysk 20 GB, Elastic IP. Security group: porty 22, 80 i 443.
+1. EC2: Ubuntu 26.04 ARM, `t4g.small`, dysk 20 GB, Elastic IP. Security group: porty 22, 80 i 443.
 2. Rekord DNS `A` domeny API wskazujący na Elastic IP.
 3. Docker na serwerze:
 
