@@ -88,7 +88,7 @@ final class NominatimApiIT {
         });
         assertThat(lastRequest.getRequestURI().getPath()).isEqualTo("/search");
         assertThat(lastRequest.getRequestURI().getQuery())
-                .contains("q=Kraków", "limit=5", "format=jsonv2", "addressdetails=1");
+                .contains("q=Kraków", "limit=5", "format=jsonv2", "addressdetails=1", "accept-language=pl,en");
         assertThat(lastRequest.getRequestHeaders().getFirst("User-Agent")).isEqualTo("TestAgent/1.0");
     }
 

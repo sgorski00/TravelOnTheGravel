@@ -9,7 +9,7 @@ import pl.cwup.travelonthegravel.place.dto.nominatim.NominatimPlace;
 @HttpExchange
 public interface NominatimApi {
 
-    @GetExchange("/search?format=jsonv2&addressdetails=1")
+    @GetExchange("/search?format=jsonv2&addressdetails=1&accept-language=pl,en")
     List<NominatimPlace> search(@RequestParam("q") String query, @RequestParam("limit") int limit);
 
     @GetExchange("/reverse?format=jsonv2&zoom=3")
