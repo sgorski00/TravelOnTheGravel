@@ -44,6 +44,7 @@ type DetailSection = {
 
 type TripDetailsProps = {
   trip: Trip;
+  notice?: string | null;
   canManage?: boolean;
   onBack: () => void;
   onEdit: () => void;
@@ -98,6 +99,7 @@ function getTransportLabel(
 
 export default function TripDetails({
   trip,
+  notice = null,
   canManage = false,
   onBack,
   onEdit,
@@ -636,6 +638,17 @@ export default function TripDetails({
         }
         ListHeaderComponent={
           <View>
+            {notice ? (
+              <View
+                style={styles.noticeBox}
+                accessibilityLiveRegion="polite"
+              >
+                <Text style={styles.noticeText}>
+                  {notice}
+                </Text>
+              </View>
+            ) : null}
+
             <View style={styles.hero}>
               <Text style={styles.caption}>
                 TWOJA PODRÓŻ
@@ -1004,6 +1017,17 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
     paddingBottom: 40,
+  },
+  noticeBox: {
+    marginBottom: 16,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#ECFDF5',
+  },
+  noticeText: {
+    color: '#047857',
+    fontSize: 13,
+    fontWeight: '600',
   },
   hero: {
     padding: 22,

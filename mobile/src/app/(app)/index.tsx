@@ -266,6 +266,7 @@ export default function TripsScreen() {
   }
 
   function openTripDetails(trip: Trip) {
+    setNotice(null);
     setIsLoadingDetails(true);
     setDetailsError(null);
     setReorderError(null);
@@ -289,6 +290,7 @@ export default function TripsScreen() {
       return;
     }
 
+    setNotice(null);
     setIsPreparingEdit(true);
 
     try {
@@ -322,6 +324,7 @@ export default function TripsScreen() {
       return;
     }
 
+    setNotice(null);
     setActiveModal({
       type: 'add-point',
       tripId,
@@ -336,6 +339,7 @@ export default function TripsScreen() {
       return;
     }
 
+    setNotice(null);
     setActiveModal({
       type: 'edit-point',
       tripId: activeModal.tripId,
@@ -824,14 +828,13 @@ export default function TripsScreen() {
         <Text style={styles.subtitle}>
           Twoja historia podróżowania
         </Text>
-
-        <Text style={styles.modeLabel}>
-          Lista pobierana z TravelOnTheGravel API
-        </Text>
       </View>
 
       {notice ? (
-        <View style={styles.noticeBox}>
+        <View
+          style={styles.noticeBox}
+          accessibilityLiveRegion="polite"
+        >
           <Text style={styles.noticeText}>
             {notice}
           </Text>
@@ -977,6 +980,7 @@ export default function TripsScreen() {
               map={
                 tripMapById[activeTrip.id] ?? null
               }
+              notice={notice}
               onAddPoint={() =>
                 openAddPointForm(activeTrip.id)
               }
@@ -1097,12 +1101,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#64748B',
     marginTop: 6,
-  },
-  modeLabel: {
-    fontSize: 12,
-    color: '#047857',
-    marginTop: 10,
-    fontWeight: '600',
   },
   noticeBox: {
     marginHorizontal: 20,

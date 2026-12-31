@@ -12,6 +12,8 @@ import type {
   TripMapResponse,
   TripMapSegmentProperties,
 } from '../trips-map-api';
+import { createFlightArc } from '../map-geometry';
+import MapLegendLine from './MapLegendLine';
 
 type TripMapProps = {
   map: TripMapResponse | null;
@@ -22,7 +24,7 @@ const transportColors: Record<
   string
 > = {
   CAR: '#2563EB',
-  PLANE: '#7C3AED',
+  PLANE: '#FACC15',
   TRAIN: '#059669',
   OTHER: '#EA580C',
 };
@@ -79,8 +81,17 @@ export default function TripMap({ map }: TripMapProps) {
           return [{ latitude, longitude }];
         }
 
-        return feature.geometry.coordinates.map(
-          ([longitude, latitude]) => ({ latitude, longitude })
+        const routePaths =
+          feature.properties.kind === 'SEGMENT' &&
+          feature.properties.transportType === 'PLANE'
+            ? createFlightArc(feature.geometry.coordinates)
+            : [feature.geometry.coordinates];
+
+        return routePaths.flatMap((path) =>
+          path.map(([longitude, latitude]) => ({
+            latitude,
+            longitude,
+          }))
         );
       }) ?? [],
     [map]
@@ -143,17 +154,20 @@ export default function TripMap({ map }: TripMapProps) {
 
           const properties =
             feature.properties as TripMapSegmentProperties;
-          const routeCoordinates = feature.geometry.coordinates.map(
-            ([longitude, latitude]) => ({
-              latitude,
-              longitude,
-            })
-          );
+          const routePaths =
+            properties.transportType === 'PLANE'
+              ? createFlightArc(feature.geometry.coordinates)
+              : [feature.geometry.coordinates];
 
-          return (
+          return routePaths.map((path, pathIndex) => (
             <Polyline
-              key={`segment-${properties.segmentId}`}
-              coordinates={routeCoordinates}
+              key={`segment-${properties.segmentId}-${pathIndex}`}
+              coordinates={path.map(
+                ([longitude, latitude]) => ({
+                  latitude,
+                  longitude,
+                })
+              )}
               strokeColor={
                 properties.isFallback
                   ? '#94A3B8'
@@ -169,7 +183,7 @@ export default function TripMap({ map }: TripMapProps) {
               tappable
               onPress={() => setSelectedFeature(feature)}
             />
-          );
+          ));
         })}
 
         {pointFeatures.map((feature) => {
@@ -209,11 +223,9 @@ export default function TripMap({ map }: TripMapProps) {
           ['CAR', 'PLANE', 'TRAIN', 'OTHER'] as const
         ).map((type) => (
           <View key={type} style={styles.legendItem}>
-            <View
-              style={[
-                styles.legendLine,
-                { backgroundColor: transportColors[type] },
-              ]}
+            <MapLegendLine
+              color={transportColors[type]}
+              dashed={type !== 'CAR'}
             />
             <Text style={styles.legendText}>
               {transportLabel(type)}
@@ -225,9 +237,12 @@ export default function TripMap({ map }: TripMapProps) {
             feature.properties.kind === 'SEGMENT' &&
             feature.properties.isFallback
         ) && (
-          <Text style={styles.fallbackText}>
-            Linia przerywana — brak dokładnej trasy
-          </Text>
+          <View style={styles.legendItem}>
+            <MapLegendLine color="#94A3B8" dashed />
+            <Text style={styles.fallbackText}>
+              Brak dokładnej trasy
+            </Text>
+          </View>
         )}
       </View>
 
@@ -312,18 +327,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginVertical: 2,
   },
-  legendLine: {
-    width: 18,
-    height: 4,
-    borderRadius: 2,
-    marginRight: 6,
-  },
   legendText: {
     color: '#334155',
     fontSize: 11,
   },
   fallbackText: {
-    marginTop: 4,
     color: '#64748B',
     fontSize: 10,
   },
