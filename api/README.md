@@ -104,3 +104,49 @@ make lint-check
 ```
 
 Bez `make`, z katalogu `api/`: `./mvnw spotless:apply` (poprawki) albo `./mvnw spotless:check` (sprawdzenie).
+
+## Deploy (AWS)
+
+API, PostgreSQL i Caddy (HTTPS) działają na jednym EC2 z [docker-compose.prod.yml](../docker-compose.prod.yml).
+Po merge do `main` i zielonych testach workflow **API CD** czeka na akceptację właściciela repo,
+buduje obraz, wysyła go do GHCR i uruchamia na serwerze.
+Można go też uruchomić ręcznie w zakładce Actions, np. po zmianie samej konfiguracji.
+
+### Jednorazowa konfiguracja
+
+1. EC2: Ubuntu 26.04 ARM, `t4g.small`, dysk 20 GB, Elastic IP. Security group: porty 22, 80 i 443.
+2. Rekord DNS `A` domeny API wskazujący na Elastic IP.
+3. Docker na serwerze:
+
+   ```bash
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo usermod -aG docker ubuntu
+   ```
+
+4. Plik `~/travelonthegravel/.env` na serwerze według [.env.prod.example](../.env.prod.example), z prawami `600`.
+5. Osobny klucz SSH do deployu (`ssh-keygen -t ed25519`), część publiczna w `~/.ssh/authorized_keys` na serwerze.
+6. Środowisko `production` (Settings → Environments): *Required reviewers* = właściciel repo, *Deployment branches* = tylko `main`.
+   W nim (nie w sekretach repozytorium, bo te może odczytać każdy z prawem zapisu):
+
+   | Nazwa | Typ | Wartość |
+   |---|---|---|
+   | `DEPLOY_SSH_KEY` | secret | prywatny klucz SSH |
+   | `DEPLOY_HOST` | variable | Elastic IP |
+   | `DEPLOY_KNOWN_HOSTS` | variable | wynik `ssh-keyscan -t ed25519 <Elastic IP>` |
+   | `API_DOMAIN` | variable | domena API, taka sama jak w `.env` |
+
+7. Uruchomienie workflow **API CD** i akceptacja deployu (*Review deployments*).
+8. Codzienny backup, `crontab -e` na serwerze:
+
+   ```
+   0 3 * * * $HOME/travelonthegravel/deploy/backup.sh
+   ```
+
+### Backup
+
+Kopie z 7 dni są w `~/backups` na serwerze. Na wypadek utraty dysku włącz w AWS codzienne snapshoty
+(EC2 → Lifecycle Manager). Przywrócenie do pustej bazy, z katalogu `~/travelonthegravel`:
+
+```bash
+gunzip -c ~/backups/<plik>.sql.gz | docker compose -f docker-compose.prod.yml exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
+```
