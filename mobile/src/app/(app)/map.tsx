@@ -32,6 +32,8 @@ import {
   type UserMapResponse,
   type UserMapSegmentProperties,
 } from '@/features/trips/user-map-api';
+import MapLegendLine from '@/features/trips/components/MapLegendLine';
+import { createFlightArc } from '@/features/trips/map-geometry';
 import countriesGeoJson from '@/assets/data/countries-50m.json';
 
 type CountryGeometry =
@@ -60,7 +62,7 @@ const transportColors: Record<
   string
 > = {
   CAR: '#2563EB',
-  PLANE: '#7C3AED',
+  PLANE: '#FACC15',
   TRAIN: '#059669',
   OTHER: '#EA580C',
 };
@@ -165,7 +167,13 @@ export default function MapScreen() {
         }
 
         if (feature.geometry.type === 'LineString') {
-          return feature.geometry.coordinates.map(toLatLng);
+          const routePaths =
+            feature.properties.kind === 'SEGMENT' &&
+            feature.properties.transportType === 'PLANE'
+              ? createFlightArc(feature.geometry.coordinates)
+              : [feature.geometry.coordinates];
+
+          return routePaths.flat().map(toLatLng);
         }
 
         return [];
@@ -302,13 +310,15 @@ export default function MapScreen() {
           }
 
           const properties = feature.properties;
+          const routePaths =
+            properties.transportType === 'PLANE'
+              ? createFlightArc(feature.geometry.coordinates)
+              : [feature.geometry.coordinates];
 
-          return (
+          return routePaths.map((path, pathIndex) => (
             <Polyline
-              key={`segment-${properties.segmentId}`}
-              coordinates={feature.geometry.coordinates.map(
-                toLatLng
-              )}
+              key={`segment-${properties.segmentId}-${pathIndex}`}
+              coordinates={path.map(toLatLng)}
               strokeColor={
                 properties.isFallback
                   ? '#94A3B8'
@@ -323,7 +333,7 @@ export default function MapScreen() {
               }
               zIndex={2}
             />
-          );
+          ));
         })}
 
         {mapData?.features.map((feature) => {
@@ -361,14 +371,9 @@ export default function MapScreen() {
             key={transportType}
             style={styles.legendItem}
           >
-            <View
-              style={[
-                styles.legendLine,
-                {
-                  backgroundColor:
-                    transportColors[transportType],
-                },
-              ]}
+            <MapLegendLine
+              color={transportColors[transportType]}
+              dashed={transportType !== 'CAR'}
             />
             <Text style={styles.legendText}>
               {transportLabel(transportType)}
@@ -381,12 +386,7 @@ export default function MapScreen() {
             feature.properties.isFallback
         ) && (
           <View style={styles.legendItem}>
-            <View
-              style={[
-                styles.legendLine,
-                { backgroundColor: '#94A3B8' },
-              ]}
-            />
+            <MapLegendLine color="#94A3B8" dashed />
             <Text style={styles.legendText}>
               Trasa przybliżona
             </Text>
@@ -479,12 +479,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginVertical: 2,
-  },
-  legendLine: {
-    width: 18,
-    height: 4,
-    borderRadius: 2,
-    marginRight: 7,
   },
   legendText: {
     color: '#334155',
