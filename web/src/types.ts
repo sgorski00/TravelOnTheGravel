@@ -11,3 +11,21 @@ export interface AdminMe {
     username: string
     role: Role
 }
+
+export interface AdminUser {
+    id: number
+    email: string
+    username: string
+    role: Role
+    blocked: boolean
+    isPublic: boolean
+    createdAt: string
+}
+
+export interface AdminStats {
+    users: number
+    trips: number
+    points: number
+    countries: number
+    recentUsers: AdminUser[]
+}
