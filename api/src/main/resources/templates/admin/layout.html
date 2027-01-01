@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(pageTitle)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${pageTitle}">Panel administracyjny</title>
+    <link rel="stylesheet" th:href="@{/admin/css/panel.css}">
+</head>
+<body>
+
+<header th:fragment="topbar" class="topbar">
+    <span class="topbar__brand">TravelOnTheGravel — panel</span>
+    <div class="topbar__right">
+        <span th:if="${adminEmail}" class="topbar__user" th:text="${adminEmail}">admin@example.com</span>
+        <form th:action="@{/admin/logout}" method="post" class="topbar__logout">
+            <button type="submit">Wyloguj</button>
+        </form>
+    </div>
+</header>
+
+<nav th:fragment="sidebar" class="sidebar">
+    <ul>
+        <li><a th:href="@{/admin}">Pulpit</a></li>
+        <li><a th:href="@{/admin/users}">Użytkownicy</a></li>
+        <li><a th:href="@{/admin/trips}">Podróże</a></li>
+    </ul>
+</nav>
+
+<footer th:fragment="footer" class="footer">
+    <span>TravelOnTheGravel · panel administracyjny</span>
+</footer>
+
+</body>
+</html>

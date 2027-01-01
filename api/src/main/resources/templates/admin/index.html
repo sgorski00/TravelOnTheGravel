@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('Pulpit — panel')}"></head>
+<body>
+<header th:replace="~{admin/layout :: topbar}"></header>
+<div class="layout">
+    <nav th:replace="~{admin/layout :: sidebar}"></nav>
+    <main class="content">
+        <h1>Panel administracyjny</h1>
+        <p>Zalogowano pomyślnie. Treść pulpitu (statystyki) pojawi się w zadaniu #54.</p>
+    </main>
+</div>
+<footer th:replace="~{admin/layout :: footer}"></footer>
+</body>
+</html>

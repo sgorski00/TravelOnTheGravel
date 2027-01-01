@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('Logowanie — panel')}"></head>
+<body class="login-page">
+<main class="login-card">
+    <h1>Panel administracyjny</h1>
+
+    <p th:if="${param.error}" class="alert alert--error">Nieprawidłowy e-mail lub hasło.</p>
+    <p th:if="${param.logout}" class="alert alert--info">Wylogowano.</p>
+
+    <form th:action="@{/admin/login}" method="post">
+        <label for="email">E-mail</label>
+        <input type="email" id="email" name="email" required autofocus>
+
+        <label for="password">Hasło</label>
+        <input type="password" id="password" name="password" required>
+
+        <button type="submit">Zaloguj</button>
+    </form>
+</main>
+</body>
+</html>
