@@ -3,7 +3,8 @@ import { LoginPage } from './pages/LoginPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { UsersPage } from './pages/UsersPage'
 import { UserDetailPage } from './pages/UserDetailPage'
-import { PlaceholderPage } from './pages/PlaceholderPage'
+import { TripsPage } from './pages/TripsPage'
+import { TripDetailPage } from './pages/TripDetailPage'
 import { AppLayout } from './layout/AppLayout'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 
@@ -21,9 +22,11 @@ export default function App() {
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/users" element={<UsersPage />} />
                 <Route path="/users/:id" element={<UserDetailPage />} />
-                <Route path="/trips" element={<PlaceholderPage title="Podróże" />} />
+                <Route path="/trips" element={<TripsPage />} />
+                <Route path="/trips/:id" element={<TripDetailPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
     )
 }
+
