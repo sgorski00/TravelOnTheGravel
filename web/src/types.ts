@@ -50,3 +50,44 @@ export interface AdminUserDetail {
     createdAt: string
     tripCount: number
 }
+
+export interface AdminTrip {
+    id: number
+    userId: number
+    username: string
+    name: string
+    startDate: string
+    endDate: string | null
+    ownerPublic: boolean
+}
+
+export interface TripPoint {
+    id: number
+    name: string
+    latitude: number
+    longitude: number
+    countryCode: string | null
+    position: number
+}
+
+export interface TripSegment {
+    id: number
+    fromPointId: number
+    toPointId: number
+    transportType: string
+    distanceMeters: number | null
+    isFallback: boolean
+}
+
+export interface AdminTripDetail {
+    id: number
+    userId: number
+    username: string
+    name: string
+    startDate: string
+    endDate: string | null
+    description: string | null
+    createdAt: string
+    points: TripPoint[]
+    segments: TripSegment[]
+}

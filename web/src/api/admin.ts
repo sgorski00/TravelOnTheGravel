@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { AdminStats, AdminUser, AdminUserDetail, Page } from '../types'
+import type { AdminStats, AdminTrip, AdminTripDetail, AdminUser, AdminUserDetail, Page } from '../types'
 
 export async function getStats(): Promise<AdminStats> {
     const { data } = await api.get<AdminStats>('/admin/stats')
@@ -35,4 +35,32 @@ export async function unblockUser(id: number): Promise<AdminUser> {
 
 export async function deleteUser(id: number): Promise<void> {
     await api.delete(`/admin/users/${id}`)
+}
+
+export interface TripsQuery {
+    isPublic?: boolean
+    userId?: number
+    page?: number
+    size?: number
+}
+
+export async function getTrips(query: TripsQuery): Promise<Page<AdminTrip>> {
+    const { data } = await api.get<Page<AdminTrip>>('/admin/trips', {
+        params: {
+            isPublic: query.isPublic,
+            userId: query.userId,
+            page: query.page ?? 0,
+            size: query.size ?? 20,
+        },
+    })
+    return data
+}
+
+export async function getTrip(id: number): Promise<AdminTripDetail> {
+    const { data } = await api.get<AdminTripDetail>(`/admin/trips/${id}`)
+    return data
+}
+
+export async function deleteTrip(id: number): Promise<void> {
+    await api.delete(`/admin/trips/${id}`)
 }
